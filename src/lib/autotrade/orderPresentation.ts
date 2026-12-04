@@ -8,7 +8,7 @@ const terminal = (state: OrderState) => state === "COMPLETED" || state === "CANC
 const decimal = (value: bigint, decimals: number) => formatUnits(value, decimals);
 const rational = (value: Rational | null | undefined) => value ? formatUnits(value.num * 10n ** 18n / value.den, 18) : null;
 const time = (value: unknown) => typeof value === "string" ? value : null;
-export function displayAmount(value: string | null一键: string, maxDecimals = 8): string {
+export function displayAmount(value: string | null, maxDecimals = 8): string {
   if (!value) return "0";
   const [integer, fraction = ""] = value.replace(/^-/, "").split(".");
   const sign = value.startsWith("-") ? "-" : "";
