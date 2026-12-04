@@ -26,11 +26,13 @@
     "test:bun-harness": "bun test ./contracts/production/v30-2b-staking-locked-products/scripts/v3math.bun-spec.mjs"
   },
   "dependencies": {
+    "@coinbase/wallet-sdk": "^4.4.0",
     "@hookform/resolvers": "^5.2.2",
     "@lovable.dev/cloud-auth-js": "^1.1.2",
     "@lovable.dev/email-js": "^0.0.4",
     "@lovable.dev/mcp-js": "^0.20.0",
     "@lovable.dev/webhooks-js": "^0.0.1",
+    "@metamask/connect-evm": "^2.1.1",
     "@radix-ui/react-accordion": "^1.2.12",
     "@radix-ui/react-alert-dialog": "^1.1.15",
     "@radix-ui/react-aspect-ratio": "^1.1.8",
@@ -79,6 +81,7 @@
     "launch-editor": "2.14.2",
     "lucide-react": "^1.21.0",
     "motion": "^12.40.0",
+    "porto": "^0.2.37",
     "qrcode": "^1.5.4",
     "react": "^19.2.0",
     "react-day-picker": "^9.14.0",

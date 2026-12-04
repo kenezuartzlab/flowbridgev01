@@ -1,4 +1,4 @@
-// AutoTrade V1 pure engine: price bounds -> exact minOut, quote guards, durable
+// AutoTrade pure engine: price bounds -> exact minOut, quote guards, durable
 // state machine and paper fills. No network, no signing. Tested in engine.test.ts.
 import { AUTOTRADE_LIVE_ENABLED, GUARDS, type AutoTradePair } from "./config";
 import type { ComparedRoute } from "@/lib/swap/routeComparison";
@@ -33,10 +33,8 @@ export function slippageFloor(quotedOut: bigint, slipBps: number) { return (quot
 
 export interface Quote {
   amountIn: bigint; amountOut: bigint; block: number; headBlock: number; fetchedAt: number;
-  /** independent second source amountOut for the same input (e.g. second RPC). */
   crossCheckOut: bigint | null;
   priceImpactBps: number; gasUnits: bigint; gasPriceWei: bigint;
-  /** Exact selected registered route and diagnostic-only alternatives. */
   route?: ComparedRoute;
   quoteOnlyAlternatives?: ComparedRoute[];
 }
@@ -54,30 +52,46 @@ export function checkQuote(q: Quote, now: number): QuoteRejection | null {
 }
 
 export type OrderState = "ARMED" | "BUY_SUBMITTED" | "HOLDING" | "SELL_SUBMITTED" | "COMPLETED" | "PAUSED" | "CANCELLED" | "EXPIRED" | "FAILED";
+export type AutoTradeOrderType = "AUTO" | "LIMIT_BUY" | "LIMIT_SELL";
+export type PaperSandbox = "MARKET" | "DEMO";
 export interface OrderSpec {
   pair: AutoTradePair; mode: "paper" | "live";
+  /** Missing on legacy rows, which are the original single buy/sell cycle. */
+  orderType?: AutoTradeOrderType;
+  sandbox?: PaperSandbox;
+  /** Base amount reserved by a Limit Sell; zero/undefined for buy-originated orders. */
+  amountBase?: bigint;
   budgetQuote: bigint; maxBuyPrice: Rational; minSellPrice: Rational; stopPrice: Rational | null;
   slippageBps: number; maxGasWeiPerLeg: bigint; maxLossQuote: bigint; expiresAt: number; repeat: boolean;
 }
 export interface Leg { side: "buy" | "sell"; idempotencyKey: string; amountIn: bigint; minOut: bigint; txHash: string | null; nonce: number | null; actualOut: bigint | null }
 export interface Order { id: string; spec: OrderSpec; state: OrderState; resumeState: OrderState | null; acquiredBase: bigint; proceedsQuote: bigint; legs: Leg[]; version: number }
+export const orderTypeOf = (o: Pick<Order, "spec">): AutoTradeOrderType => o.spec.orderType ?? "AUTO";
+export const sandboxOf = (o: Pick<Order, "spec">): PaperSandbox => o.spec.sandbox ?? "MARKET";
 
 export function validateSpec(s: OrderSpec, now: number): string | null {
+  const type = s.orderType ?? "AUTO";
   if (s.repeat) return "REPEAT_NOT_SUPPORTED_V1";
-  if (s.budgetQuote <= 0n) return "BUDGET";
   if (s.slippageBps < 1 || s.slippageBps > GUARDS.maxSlippageBps) return "SLIPPAGE";
   if (s.expiresAt <= now || s.expiresAt - now > GUARDS.maxExpiryMs) return "EXPIRY";
-  if (s.maxGasWeiPerLeg <= 0n || s.maxLossQuote < 0n || s.maxLossQuote > s.budgetQuote) return "LIMITS";
-  // sell min must be >= max buy (no round-trip at a planned loss / wash pattern)
-  if (s.minSellPrice.num * s.maxBuyPrice.den < s.maxBuyPrice.num * s.minSellPrice.den) return "SELL_BELOW_BUY";
-  if (s.stopPrice && s.stopPrice.num * s.maxBuyPrice.den >= s.maxBuyPrice.num * s.stopPrice.den) return "STOP_ABOVE_BUY";
+  if (s.maxGasWeiPerLeg <= 0n || s.maxLossQuote < 0n) return "LIMITS";
+  if (type === "LIMIT_SELL") {
+    if ((s.amountBase ?? 0n) <= 0n) return "AMOUNT_BASE";
+    if (s.budgetQuote !== 0n || s.maxLossQuote !== 0n || s.stopPrice) return "LIMITS";
+    return null;
+  }
+  if ((s.amountBase ?? 0n) !== 0n || s.budgetQuote <= 0n || s.maxLossQuote > s.budgetQuote) return "LIMITS";
+  if (type === "AUTO" && s.minSellPrice.num * s.maxBuyPrice.den < s.maxBuyPrice.num * s.minSellPrice.den) return "SELL_BELOW_BUY";
+  if (type === "AUTO" && s.stopPrice && s.stopPrice.num * s.maxBuyPrice.den >= s.maxBuyPrice.num * s.stopPrice.den) return "STOP_ABOVE_BUY";
+  if (type === "LIMIT_BUY" && s.stopPrice) return "LIMITS";
   return null;
 }
 
 export function newOrder(id: string, spec: OrderSpec, now: number): Order {
   const err = validateSpec(spec, now); if (err) throw new Error(err);
   if (spec.mode === "live") assertLiveAllowed();
-  return { id, spec, state: "ARMED", resumeState: null, acquiredBase: 0n, proceedsQuote: 0n, legs: [], version: 0 };
+  const sell = spec.orderType === "LIMIT_SELL";
+  return { id, spec, state: sell ? "HOLDING" : "ARMED", resumeState: null, acquiredBase: sell ? spec.amountBase! : 0n, proceedsQuote: 0n, legs: [], version: 0 };
 }
 export function assertLiveAllowed(): never | void {
   if (!AUTOTRADE_LIVE_ENABLED) throw new Error("LIVE_DISABLED");
@@ -88,7 +102,7 @@ export type Decision =
   | { kind: "reject"; reason: QuoteRejection | "GAS_LIMIT" }
   | { kind: "submit"; leg: Leg; stop?: boolean };
 
-/** Decide the next action for an order given a fresh quote of the *exact* next leg input. */
+/** Decide the next action for an order given a fresh quote of the exact next leg input. */
 export function decide(o: Order, q: Quote, now: number, routerFeeBps: number): Decision {
   if (o.state !== "ARMED" && o.state !== "HOLDING") return { kind: "wait", reason: o.state };
   if (now >= o.spec.expiresAt) return { kind: "wait", reason: "EXPIRED" };
@@ -96,7 +110,6 @@ export function decide(o: Order, q: Quote, now: number, routerFeeBps: number): D
   if (q.gasUnits * q.gasPriceWei > o.spec.maxGasWeiPerLeg) return { kind: "reject", reason: "GAS_LIMIT" };
   const buy = o.state === "ARMED";
   const amountIn = buy ? o.spec.budgetQuote : o.acquiredBase;
-  // the DEX receives amountIn minus the Router V4 input fee; floors use the fee-inclusive amount
   if (q.amountIn !== splitRouterFee(amountIn, routerFeeBps).swapAmount) return { kind: "wait", reason: "QUOTE_AMOUNT_MISMATCH" };
   const slip = slippageFloor(q.amountOut, o.spec.slippageBps);
   const lossBound = o.spec.budgetQuote - o.spec.maxLossQuote;
@@ -104,8 +117,8 @@ export function decide(o: Order, q: Quote, now: number, routerFeeBps: number): D
   if (buy) bound = buyFloor(amountIn, o.spec.maxBuyPrice, o.spec.pair);
   else {
     bound = sellFloor(amountIn, o.spec.minSellPrice, o.spec.pair);
-    if (q.amountOut < bound && o.spec.stopPrice && q.amountOut <= sellFloor(amountIn, o.spec.stopPrice, o.spec.pair)) {
-      bound = lossBound; stop = true; // stop triggered; never accept more loss than the limit
+    if (orderTypeOf(o) === "AUTO" && q.amountOut < bound && o.spec.stopPrice && q.amountOut <= sellFloor(amountIn, o.spec.stopPrice, o.spec.pair)) {
+      bound = lossBound; stop = true;
     }
   }
   if (q.amountOut < bound) return { kind: "wait", reason: stop ? "LOSS_LIMIT" : "PRICE_NOT_MET" };
@@ -138,12 +151,18 @@ export function apply(o: Order, e: OrderEvent): Order {
     case "confirmed": {
       const leg = n.legs.find((l) => l.txHash === e.txHash);
       if (!leg) throw new Error("UNKNOWN_TX");
-      if (leg.actualOut !== null) return o; // idempotent replay
+      if (leg.actualOut !== null) return o;
       if (e.confirmations < GUARDS.minConfirmations) throw new Error("NOT_FINAL");
       if (e.actualOut < leg.minOut) throw new Error("OUTPUT_BELOW_MIN");
       leg.actualOut = e.actualOut;
-      if (leg.side === "buy") { n.acquiredBase = e.actualOut; n.state = "HOLDING"; }
-      else { n.proceedsQuote = e.actualOut; n.state = "COMPLETED"; }
+      if (leg.side === "buy") {
+        n.acquiredBase = e.actualOut;
+        n.state = orderTypeOf(n) === "LIMIT_BUY" ? "COMPLETED" : "HOLDING";
+      } else {
+        n.proceedsQuote = e.actualOut;
+        n.acquiredBase = 0n;
+        n.state = "COMPLETED";
+      }
       return n;
     }
     case "reverted": {
@@ -157,10 +176,11 @@ export function apply(o: Order, e: OrderEvent): Order {
       const leg = n.legs.find((l) => l.txHash === e.txHash);
       if (!leg) throw new Error("UNKNOWN_TX");
       if (leg.actualOut !== null) {
-        if (leg.side === "sell" || n.state !== "HOLDING") throw new Error("REORG_AFTER_PROGRESS");
+        const expected = orderTypeOf(n) === "LIMIT_BUY" ? "COMPLETED" : "HOLDING";
+        if (leg.side === "sell" || n.state !== expected) throw new Error("REORG_AFTER_PROGRESS");
         leg.actualOut = null; n.acquiredBase = 0n;
       }
-      n.state = leg.side === "buy" ? "BUY_SUBMITTED" : "SELL_SUBMITTED"; // never resubmit; await re-inclusion
+      n.state = leg.side === "buy" ? "BUY_SUBMITTED" : "SELL_SUBMITTED";
       return n;
     }
     case "pause":
@@ -168,12 +188,13 @@ export function apply(o: Order, e: OrderEvent): Order {
       n.resumeState = n.state; n.state = "PAUSED"; return n;
     case "resume":
       if (n.state !== "PAUSED" && n.state !== "FAILED") throw new Error("ILLEGAL_RESUME");
-      n.state = n.resumeState ?? "ARMED"; n.resumeState = null; return n;
+      n.state = n.resumeState ?? (orderTypeOf(n) === "LIMIT_SELL" ? "HOLDING" : "ARMED"); n.resumeState = null; return n;
     case "cancel": case "expire":
       if (open) throw new Error("LEG_IN_FLIGHT");
-      if (n.acquiredBase > 0n && n.state !== "COMPLETED") { n.state = e.type === "cancel" ? "CANCELLED" : "EXPIRED"; return n; } // holdings stay with trading account; operator sells manually
       if (["COMPLETED", "CANCELLED", "EXPIRED"].includes(n.state)) throw new Error("TERMINAL");
-      n.state = e.type === "cancel" ? "CANCELLED" : "EXPIRED"; return n;
+      if (orderTypeOf(n) === "LIMIT_SELL") n.acquiredBase = 0n;
+      n.state = e.type === "cancel" ? "CANCELLED" : "EXPIRED";
+      return n;
   }
 }
 

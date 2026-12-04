@@ -7,19 +7,23 @@ export function serialize(o: Order) { return JSON.parse(JSON.stringify({ ...o, s
 export function deserialize(j: any): Order {
   const revive = (x: any): any => x && typeof x === "object" ? ("$big" in x ? BigInt(x.$big) : Array.isArray(x) ? x.map(revive) : Object.fromEntries(Object.entries(x).map(([k, v]) => [k, revive(v)]))) : x;
   const o = revive(j); const pair = pairById(o.spec.pair); if (!pair) throw new Error("UNKNOWN_PAIR");
-  return { ...o, spec: { ...o.spec, pair } };
+  return { ...o, spec: { ...o.spec, pair, orderType: o.spec.orderType ?? "AUTO", sandbox: o.spec.sandbox ?? "MARKET", amountBase: o.spec.amountBase ?? 0n } };
 }
 
 export async function db() { return (await import("@/integrations/supabase/client.server")).supabaseAdmin; }
 
-/** Write only if nobody advanced the order meanwhile; event row is unique per version. */
+/** Atomically write the versioned order and its event, preserving reviewed metadata. */
 export async function commit(prev: Order, next: Order, actor: string, event: unknown, decision?: unknown) {
   const d = await db();
   if (next === prev) return prev;
-  const { data, error } = await d.from("autotrade_orders")
-    .update({ order_json: serialize(next), state: next.state, version: next.version, last_decision: (decision ?? null) as any, updated_at: new Date().toISOString() })
-    .eq("id", prev.id).eq("version", prev.version).select("id");
-  if (error || !data?.length) throw new Error("CONCURRENT_UPDATE");
-  await d.from("autotrade_events").insert({ order_id: prev.id, version: next.version, actor_email: actor, event: JSON.parse(JSON.stringify(event, big)) });
+  const { error } = await d.rpc("autotrade_paper_transition", {
+    _order_id: prev.id,
+    _expected_version: prev.version,
+    _next_order: serialize(next),
+    _event: JSON.parse(JSON.stringify(event, big)),
+    _decision: decision ? JSON.parse(JSON.stringify(decision, big)) : null,
+    _actor: actor,
+  });
+  if (error) throw new Error(error.message);
   return next;
 }

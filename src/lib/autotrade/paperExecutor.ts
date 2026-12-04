@@ -53,6 +53,9 @@ export interface PaperExecutionStore {
     nextOrder?: Order; event?: unknown; decision?: unknown; requireUnpaused: boolean; lease: PaperLease;
   }): Promise<void>;
   effects(orderId: string): Promise<PaperEffect[]>;
+  transition?(args: {
+    order: Order; next: Order; event: unknown; decision?: unknown; actor: string; lease?: PaperLease;
+  }): Promise<void>;
 }
 
 const ERC20 = parseAbi(["function approve(address spender,uint256 amount) returns (bool)"]);
@@ -225,8 +228,15 @@ export async function processTransportedPaperOrder(args: {
       if (canonical !== effect.minedHash) throw new Error("FINAL_REORG_REVIEW");
     }
   }
-  if (order.state !== "ARMED" && order.state !== "HOLDING") return { order, decision: { kind: "wait", reason: order.state } };
+  if (["COMPLETED", "CANCELLED", "EXPIRED"].includes(order.state)) return { order, decision: { kind: "wait", reason: order.state } };
   order = await revokeDebts(order, store, transport, lease);
+  if (now >= order.spec.expiresAt) {
+    const next = apply(order, { type: "expire" });
+    const decision = { kind: "wait", reason: "EXPIRED" } as Decision;
+    await store.transition?.({ order, next, event: { type: "expire" }, decision, actor: "worker", lease });
+    return { order: next, decision };
+  }
+  if (order.state !== "ARMED" && order.state !== "HOLDING") return { order, decision: { kind: "wait", reason: order.state } };
   if (!quote) return { order, decision: { kind: "wait", reason: "QUOTE_UNAVAILABLE" } };
   const decision = decide(order, quote, now, ROUTER_V4_FEE_BPS_BDEX_V3);
   if (decision.kind !== "submit") return { order, decision };

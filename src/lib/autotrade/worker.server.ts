@@ -112,18 +112,28 @@ export async function processPaperOrders(
   for (const row of batch) {
     const prev = S.deserialize(row.order_json);
     try {
-      const needsQuote = prev.state === "ARMED" || prev.state === "HOLDING";
+      const checkedAt = now();
+      const needsQuote = (prev.state === "ARMED" || prev.state === "HOLDING") && checkedAt < prev.spec.expiresAt;
       const side = prev.state === "HOLDING" ? "sell" : "buy";
       const amt = side === "buy" ? prev.spec.budgetQuote : prev.acquiredBase;
-      const q = needsQuote
-        ? await quote(prev.spec.pair, side, (await import("./engine")).splitRouterFee(amt, (await import("./config")).ROUTER_V4_FEE_BPS_BDEX_V3).swapAmount).catch(() => null)
-        : null;
-      const result = await processTransportedPaperOrder({ order: prev, quote: q, now: now(), store, transport, lease: { holder, fencing, leaseUntilMs } });
-      const dec = JSON.parse(JSON.stringify({ ...result.decision, route: q?.route, quoteOnlyAlternatives: q?.quoteOnlyAlternatives, at: new Date(now()).toISOString(), by: "worker" }, (_k, v) => typeof v === "bigint" ? v.toString() : v));
-      if (result.order === prev) {
-        const { error: decisionError } = await d.from("autotrade_orders").update({ last_decision: dec, updated_at: new Date(now()).toISOString() }).eq("id", prev.id).eq("version", prev.version);
-        if (decisionError) throw new Error("DECISION_UNAVAILABLE");
+      let q = null;
+      if (needsQuote && prev.spec.sandbox === "DEMO") {
+        const { demoQuote } = await import("./demo");
+        q = demoQuote(prev, checkedAt);
+      } else if (needsQuote) {
+        q = await quote(prev.spec.pair, side, (await import("./engine")).splitRouterFee(amt, (await import("./config")).ROUTER_V4_FEE_BPS_BDEX_V3).swapAmount).catch(() => null);
       }
+      const result = await processTransportedPaperOrder({ order: prev, quote: q, now: checkedAt, store, transport, lease: { holder, fencing, leaseUntilMs } });
+      const dec = JSON.parse(JSON.stringify({
+        ...result.decision,
+        quote: q ? { amountIn: q.amountIn, amountOut: q.amountOut, block: q.block, fetchedAt: q.fetchedAt } : null,
+        route: q?.route, quoteOnlyAlternatives: q?.quoteOnlyAlternatives,
+        at: new Date(checkedAt).toISOString(), by: "worker",
+      }, (_k, v) => typeof v === "bigint" ? v.toString() : v));
+      const { data: saved, error: decisionError } = await d.from("autotrade_orders")
+        .update({ last_decision: dec, updated_at: new Date(checkedAt).toISOString() })
+        .eq("id", prev.id).eq("version", result.order.version).select("id");
+      if (decisionError || !saved?.length) throw new Error("DECISION_UNAVAILABLE");
       n++;
     } catch (error) {
       failures++;

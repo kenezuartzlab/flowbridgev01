@@ -70,6 +70,20 @@ export class SupabasePaperExecutionStore implements PaperExecutionStore {
     });
     if (error) throw new Error(error.message);
   }
+  async transition(args: {
+    order: import("./engine").Order; next: import("./engine").Order; event: unknown; decision?: unknown; actor: string; lease?: import("./paperExecutor").PaperLease;
+  }): Promise<void> {
+    const { error } = await this.d.rpc("autotrade_paper_transition", {
+      _order_id: args.order.id,
+      _expected_version: args.order.version,
+      _next_order: serialize(args.next),
+      _event: JSON.parse(JSON.stringify(args.event, json)),
+      _decision: args.decision ? JSON.parse(JSON.stringify(args.decision, json)) : null,
+      _actor: args.actor,
+      ...(args.lease ? { _holder: args.lease.holder, _fencing: args.lease.fencing } : {}),
+    });
+    if (error) throw new Error(error.message);
+  }
   async effects(orderId: string): Promise<PaperEffect[]> {
     const { data, error } = await this.d.from("autotrade_outbox").select("idempotency_key,parent_key,side,nonce,state,tx_hash,signed_raw,mined_block,mined_hash,call_json,fencing").eq("order_id", orderId).order("created_at").limit(20);
     if (error) throw new Error(error.message);

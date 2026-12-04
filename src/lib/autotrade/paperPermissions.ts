@@ -4,7 +4,7 @@
  * actions stay super-admin only. Roles come only from the server admin gate.
  */
 export type OpsRole = "super_admin" | "internal_operator";
-export const PAPER_ACTIONS = ["create", "paper_reference"] as const;
+export const PAPER_ACTIONS = ["create", "paper_reference", "paper_quote"] as const;
 export const OWN_PAPER_ORDER_ACTIONS = ["tick", "pause", "resume", "cancel"] as const;
 export const SUPER_ADMIN_ACTIONS = ["emergency", "registry_preview", "prepare_canary", "validate_infrastructure"] as const;
 export const PAPER_QUOTA = { perHour: 10, activeMax: 5, windowMs: 60 * 60 * 1000 } as const;
@@ -38,3 +38,4 @@ export function paperQuotaDecision(createdLastHour: number, active: number): { o
   return { ok: true };
 }
 export const ACTIVE_PAPER_STATES = ["ARMED", "BUY_SUBMITTED", "HOLDING", "SELL_SUBMITTED", "PAUSED"];
+export const TERMINAL_PAPER_STATES = ["COMPLETED", "CANCELLED", "EXPIRED"] as const;

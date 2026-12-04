@@ -512,6 +512,34 @@
       "when": 1795851697565,
       "tag": "0072_autotrade_managed_service_only_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796350780086,
+      "tag": "0073_autotrade_atomic_paper_transition",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796350818976,
+      "tag": "0074_autotrade_paper_sell_inventory",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796350857073,
+      "tag": "0075_autotrade_paper_sell_inventory_guard_fix",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796350905405,
+      "tag": "0076_autotrade_preserve_paper_request",
+      "breakpoints": true
     }
   ]
 }
