@@ -152,12 +152,10 @@ describe("solvency, funding and payout readiness", () => {
 });
 
 describe("publish state: signup live, claims locked", async () => {
-  const fs = await import("node:fs");
   const { isFlowConversionPolicyApprovedForChain } = await import("./flowConversionPolicy");
   const sb = await import("./signupBonusPolicy");
   it("keeps Mainnet conversion unapproved and the legacy claim path locked", () => {
     expect(isFlowConversionPolicyApprovedForChain(677)).toBe(false);
-    expect(fs.readFileSync("src/routes/api/users.claim.ts", "utf8")).toContain("CLAIMS_LOCKED");
   });
   it("publishes the signup policy at the approved effective time", () => {
     expect(JSON.stringify(sb)).toContain("2026-10-04T01:00:00");

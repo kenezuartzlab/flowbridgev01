@@ -9,9 +9,9 @@ describe("V36.5 classification", () => {
     expect(p.historicalNonclaimable).toBe(175);
     expect(p.eligibleFundedFlow).toBe(0);
   });
-  it("chain-less unfunded milestone rows are awaiting funding, not Testnet", () => {
+  it("unknown-chain rows never enter the payable funding queue", () => {
     const p = computeRewardProgression({ ...base, ledger: [{ points: 150, chainId: null, fundingState: "UNFUNDED", programId: null }] });
-    expect(p.pendingUnfunded).toBe(150); expect(p.testnetExcluded).toBe(0); expect(p.eligibleFundedFlow).toBe(0);
+    expect(p.pendingUnfunded).toBe(0); expect(p.unknownChainExcluded).toBe(150); expect(p.testnetExcluded).toBe(0); expect(p.eligibleFundedFlow).toBe(0);
   });
   it("chain-less signup rows never count unless attributed to 677", () => {
     const p = computeRewardProgression({ ...base, ledger: [{ points: 300, chainId: null, fundingState: "FUNDED", programId: "SIGNUP_BONUS" }] });

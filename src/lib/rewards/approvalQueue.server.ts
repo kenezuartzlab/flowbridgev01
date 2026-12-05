@@ -10,6 +10,7 @@
  */
 import type { AdminContext } from "@/lib/admin/adminGate.server";
 import { SETTLEMENT_SIGNER } from "./settlementPlanner";
+import { completeRewardRead } from './completeRewardRead';
 import { allocateByProgram, approvalEvidence, buildApprovalQueue, payoutApprovalDecision, proposedAmountValid, type ApprovalAccountRow } from "./approvalQueue";
 
 async function db() { return (await import("@/integrations/supabase/client.server")).supabaseAdmin; }
@@ -25,11 +26,9 @@ export async function loadQueueState(ignoreApprovalId?: string | Set<string>, op
   const report = await buildRewardSolvencyReport(opts);
   const rows = ((report.settlement as { accountRows?: SettlementAccountRow[] }).accountRows ?? []) as SettlementAccountRow[];
   const admin = await db();
-  const { data: open, error } = await admin.from("reward_payout_approvals").select("id,user_id").or("status.in.(PROPOSED,APPROVED),and(status.eq.CONFIRMED,settlement_batch_id.is.null)");
-  if (error) throw new Error("approval queue unavailable");
+  const open = await completeRewardRead((f,t) => admin.from("reward_payout_approvals").select("id,user_id").or("status.in.(PROPOSED,APPROVED),and(status.eq.CONFIRMED,settlement_batch_id.is.null)").order('id').range(f,t));
   const openUsers = new Set((open ?? []).filter((r: { id: string }) => typeof ignoreApprovalId === "string" ? r.id !== ignoreApprovalId : !ignoreApprovalId?.has(r.id)).map((r: { user_id: string }) => r.user_id));
-  const { data: linked, error: linkedError } = await admin.from("reward_payout_approvals").select("user_id,program_breakdown").eq("status", "CONFIRMED").not("settlement_batch_id", "is", null);
-  if (linkedError) throw new Error("approval history unavailable");
+  const linked = await completeRewardRead((f,t) => admin.from("reward_payout_approvals").select("user_id,program_breakdown").eq("status", "CONFIRMED").not("settlement_batch_id", "is", null).order('id').range(f,t));
   const settledBy = new Map<string, Record<string, number>>();
   for (const l of linked ?? []) {
     const m = settledBy.get(l.user_id) ?? {};

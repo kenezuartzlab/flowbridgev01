@@ -18,6 +18,8 @@ import { trackProductEvent } from '@/lib/ops/productEvents';
 import { Button } from '@/components/ui/button';
 import { CLAIM_STAGES, claimStage, hasConfirmedClaim } from '@/lib/growth/claimPresentation';
 import { getActiveProvider } from '@/lib/wallet/activeProvider';
+import { Checkbox } from '@/components/ui/checkbox';
+import { claimWindowReminders } from '@/lib/rewards/claimWindowReminders';
 
 /**
  * BOT Mainnet 677 FLOW claim surface (shared by /earn and /rewards).
@@ -74,6 +76,8 @@ export function MainnetFlowClaimCard() {
   const [error, setError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [review, setReview] = useState<ClaimablePreparation[] | null>(null);
+  const [remindersEnabled, setRemindersEnabled] = useState(false);
+  useEffect(() => { try { setRemindersEnabled(localStorage.getItem('flowbridge.claim-window-reminders') === 'true'); } catch { /* opt-in defaults off */ } }, []);
   const stopRef = useRef(false);
   const claim = useMainnetFlowClaim(wallet);
   const { rounds } = claim;
@@ -198,6 +202,7 @@ export function MainnetFlowClaimCard() {
 
   const count = rounds.claimable.length;
   const total = formatFlow(rounds.totalClaimableWei);
+  const reminders = claimWindowReminders(rounds.active, Math.floor(Date.now()/1000), remindersEnabled && claim.status !== 'READ_FAILED');
   const badge = count ? `${total} FLOW ready` : claim.status === 'READ_FAILED' ? 'Retry' : wallet ? 'Nothing to claim now' : 'Connect wallet';
 
   return (
@@ -209,6 +214,8 @@ export function MainnetFlowClaimCard() {
       />
 
       <div className="space-y-3 border-t border-hairline p-4">
+        <label className="flex min-h-11 items-center gap-2 text-xs text-muted"><Checkbox checked={remindersEnabled} onCheckedChange={checked => { const enabled = checked === true; setRemindersEnabled(enabled); try { localStorage.setItem('flowbridge.claim-window-reminders', String(enabled)); } catch { /* session-only */ } }} />Show claim-window reminders here</label>
+        {reminders.map(r => <p role="status" key={r.id} className="text-sm text-warning">Round #{r.epochId} closes {asDate(r.claimEnd)} — {r.threshold === '48h' ? 'within 48 hours' : 'within 7 days'}.</p>)}
         {!wallet ? (
           <p className="text-[12.5px] leading-relaxed text-muted">
             Connect the wallet you earned with to see every published FLOW allocation. Earned Points become
@@ -322,7 +329,7 @@ export function MainnetFlowClaimCard() {
               className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-[13px] font-black text-primary-foreground transition-opacity disabled:cursor-not-allowed disabled:border disabled:border-hairline disabled:bg-card disabled:text-muted"
             >
               {running ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Coins className="h-4 w-4" aria-hidden />}
-              {running ? 'Claiming…' : 'Claim FLOW'}
+              {running ? 'Claiming…' : count > 1 ? 'Claim All open rounds' : 'Claim FLOW'}
             </Button>
           )}
         </div>

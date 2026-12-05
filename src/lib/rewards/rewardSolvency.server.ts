@@ -14,6 +14,8 @@ import { MAINNET_EPOCH_MANIFESTS } from "./mainnetEpochManifest";
 import { payoutRoundStatus, type PayoutRoundStatus } from "./payoutRoundStatus";
 import { PUBLIC_MAINNET_FLOW_CLAIMS } from "./publicClaimPolicy";
 import { buildSettlement, readCanaryStatus } from "./settlement.server";
+import { completeRewardRead } from './completeRewardRead';
+import { canonicalLedgerEvidence } from './canonicalLedgerEvidence';
 
 const DISTRIBUTOR = MAINNET_PAYOUT_AUDIT.address as Address;
 const ABI = parseAbi(["function freeBalance() view returns (uint256)", "function totalReserved() view returns (uint256)", "function paused() view returns (bool)", "function campaignBudget() view returns (uint256)"]);
@@ -25,6 +27,7 @@ const MILESTONE_REASONS = ["REFERRAL_FIRST_QUALIFYING_SWAP", "REFERRAL_100_USD_V
 async function readDistributor() {
   try {
     const c = createPublicClient({ transport: http("https://rpc.botchain.ai") });
+    if (await c.getChainId() !== MAINNET_CHAIN_ID) return null;
     const [free, reserved, paused, block, budget] = await Promise.all([
       c.readContract({ address: DISTRIBUTOR, abi: ABI, functionName: "freeBalance" }),
       c.readContract({ address: DISTRIBUTOR, abi: ABI, functionName: "totalReserved" }),
@@ -41,13 +44,15 @@ async function readDistributor() {
 export async function buildRewardSolvencyReport(opts: { persistBatch?: boolean } = {}) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const [profiles, ledger, budgets, reservations, chain] = await Promise.all([
-    supabaseAdmin.from("profiles").select("id,created_at,flow_points,points_self,points_referral_signup,claimed_tokens,wallet_address").limit(10000),
-    supabaseAdmin.from("flow_points_ledger").select("id,user_id,reason,points,chain_id,created_at,activity_key,tx_hash,source_log_index,verified_usd,day_key,metadata,reservation_id,funding_state,program_id,policy_version,wallet_address,provenance_state").limit(50000),
+    completeRewardRead((f, t) => supabaseAdmin.from("profiles").select("id,created_at,flow_points,points_self,points_referral_signup,claimed_tokens,wallet_address").order('id').range(f, t)).then(data => ({ data, error: null })),
+    completeRewardRead((f, t) => supabaseAdmin.from("flow_points_ledger").select("id,user_id,reason,points,chain_id,created_at,activity_key,tx_hash,source_log_index,verified_activity_id,verified_usd,day_key,metadata,reservation_id,funding_state,program_id,policy_version,wallet_address,provenance_state").order('id').range(f, t)).then(data => ({ data, error: null })),
     supabaseAdmin.from("reward_budgets").select("program_id,total_points,reserved_points,status,funding_verified"),
-    supabaseAdmin.from("reward_reservations").select("program_id,points"),
+    completeRewardRead((f, t) => supabaseAdmin.from("reward_reservations").select("program_id,points").order('reservation_id').range(f, t)).then(data => ({ data, error: null })),
     readDistributor(),
   ]);
   if (profiles.error || ledger.error || budgets.error || reservations.error) throw new Error("Reward data unavailable");
+  const activities = await completeRewardRead((f,t) => supabaseAdmin.from('verified_activities').select('activity_id,source_chain_id,source_tx_hash,source_log_index,user_wallet,kind,status,evidence_source,amount_raw').eq('source_chain_id',677).order('activity_id').range(f,t));
+  const activityById = new Map(activities.map(v => [v.activity_id,v]));
 
   const byUser = new Map<string, ReconLedgerRow[]>();
   for (const l of ledger.data ?? []) {
@@ -57,6 +62,7 @@ export async function buildRewardSolvencyReport(opts: { persistBatch?: boolean }
       evidenceKey: l.activity_key ?? (l.tx_hash ? `${l.tx_hash.toLowerCase()}:${l.source_log_index ?? ""}` : null),
       verifiedUsd: l.verified_usd == null ? null : Number(l.verified_usd), dayKey: l.day_key,
       refereeId: typeof md.refereeId === "string" ? md.refereeId : null, reservationId: l.reservation_id, fundingState: l.funding_state, provenanceState: l.provenance_state,
+      canonicalMismatch: l.provenance_state === 'VERIFIED' && ['CORE_SWAP','CORE_SWAP_V2'].includes(l.reason) && !canonicalLedgerEvidence(l, activityById.get(l.verified_activity_id ?? '')),
     };
     byUser.set(l.user_id, [...(byUser.get(l.user_id) ?? []), r]);
   }

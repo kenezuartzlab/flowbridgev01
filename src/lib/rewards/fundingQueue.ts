@@ -13,6 +13,7 @@ export interface QueueLedgerRow {
   funding_state: string | null; reservation_id: string | null; program_id: string | null;
   policy_version: string | null; wallet_address: string | null; tx_hash: string | null;
   verified_activity_id: string | null; created_at: string; provenance_state?: string | null;
+  canonicalMismatch?: boolean;
 }
 
 export type ExclusionReason =
@@ -52,6 +53,7 @@ export function buildFundingQueue(
     if (reviewed.has(r.user_id)) { ex("REVIEWED_HISTORICAL_ACCOUNT"); continue; }
     if (r.chain_id !== MAINNET_CHAIN_ID) { ex("NOT_MAINNET"); continue; }
     if (r.provenance_state !== "VERIFIED" && r.provenance_state !== "EXCEPTION_APPROVED") { ex("PROVENANCE_REVIEW_REQUIRED"); continue; }
+    if (r.canonicalMismatch) { ex('MISSING_EVIDENCE'); continue; }
     if (!r.tx_hash || !r.verified_activity_id) { ex("MISSING_EVIDENCE"); continue; }
     if (!FUNDABLE_POLICY_VERSIONS.has(r.policy_version ?? "")) { ex("POLICY_VERSION"); continue; }
     if ((seen.get(`${r.chain_id}|${r.tx_hash.toLowerCase()}|${program}`) ?? 0) > 1) { ex("DUPLICATE_EVIDENCE"); continue; }

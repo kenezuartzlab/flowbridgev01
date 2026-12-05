@@ -10,7 +10,8 @@ import {
   verifyMainnetRouterV3CoreSwap,
   type RouterV3CanonicalActivity,
 } from './mainnetRouterV3Evidence';
-import { mainnetTokenUsdPrice } from './mainnetRouterV4Ingest.server';
+import { mainnetTokenUsdPrice, storedActivityMatches } from './mainnetRouterV4Ingest.server';
+import { mainnetReceiptIdentity } from './mainnetReceiptIdentity';
 
 const RPC = 'https://rpc.botchain.ai';
 
@@ -49,6 +50,7 @@ export async function ingestMainnetRouterV3Swap(
     rpc<any>('eth_getTransactionByHash', [txHash]),
   ]);
   if (!receipt || !tx) return { status: 'NOT_FINAL', reason: 'receipt unavailable' };
+  if (!mainnetReceiptIdentity(chain, txHash, receipt, tx)) return { status: 'REJECTED', reason: 'RPC transaction identity mismatch' };
   // Wait (bounded) for finality depth so a just-confirmed swap is not missed.
   const mined = Number(BigInt(receipt.blockNumber ?? '0x0'));
   let head: string | null = null;
@@ -115,6 +117,7 @@ export async function ingestMainnetRouterV3Swap(
     if (outcome !== 'DUPLICATE') throw new Error(`verified activity write failed: ${outcome}`);
   }
 
+  if (!await storedActivityMatches(a)) return { status: 'REJECTED', reason: 'Stored canonical activity conflicts with receipt' };
   const priced = await mainnetTokenUsdPrice(a.tokenIn);
   const verifiedUsd = priced
     ? (Number(a.amountRaw) / 10 ** priced.decimals) * priced.price

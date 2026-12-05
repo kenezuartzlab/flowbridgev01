@@ -26,6 +26,8 @@ vi.mock('@/integrations/supabase/client.server', () => ({
         q.in = () => q;
         q.gte = () => q;
         q.limit = () => q;
+        q.order = () => q;
+        q.range = () => q;
         q.maybeSingle = async () => ({data:{wallet_address:"0xabc"},error:null});
         return q;
       },

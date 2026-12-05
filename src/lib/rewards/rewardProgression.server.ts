@@ -5,6 +5,8 @@
 import { computeRewardProgression, type ProgressionAllocation, type RewardProgression } from "./rewardProgression";
 import { reconcileAccount, OWNER_REVIEW_DECISIONS, MAINNET_CHAIN_ID, mainnetSwapEvidence, type ReconLedgerRow } from "./historicalReconciliation";
 import { resolveNextBestAction, type NextBestAction } from "@/lib/growth/nextBestAction";
+import { completeRewardRead } from './completeRewardRead';
+import { canonicalLedgerEvidence } from './canonicalLedgerEvidence';
 
 const WEI = 10n ** 18n;
 
@@ -32,17 +34,21 @@ export interface PersonalProgress {
 
 export async function resolvePersonalProgress(args: { userId: string; emailVerified: boolean }): Promise<PersonalProgress> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const cols = "id,user_id,reason,points,policy_version,wallet_address,chain_id,created_at,activity_key,tx_hash,source_log_index,verified_usd,day_key,metadata,reservation_id,funding_state,program_id,provenance_state";
-  const [{ data: profile }, { data: ledgerData }] = await Promise.all([
+  const cols = "id,user_id,reason,points,policy_version,wallet_address,chain_id,created_at,activity_key,tx_hash,source_log_index,verified_activity_id,verified_usd,day_key,metadata,reservation_id,funding_state,program_id,provenance_state";
+  const [profileResult, ledgerData] = await Promise.all([
     supabaseAdmin.from("profiles").select("id,created_at,flow_points,points_self,points_referral_signup,wallet_address").eq("id", args.userId).maybeSingle(),
-    supabaseAdmin.from("flow_points_ledger").select(cols).eq("user_id", args.userId).limit(5000),
+    completeRewardRead((f, t) => supabaseAdmin.from("flow_points_ledger").select(cols).eq("user_id", args.userId).order('id').range(f, t)),
   ]);
-  const ledger = (ledgerData ?? []).map(toRow);
+  if (profileResult.error || !profileResult.data) throw new Error('Reward identity unavailable');
+  const profile = profileResult.data;
+  const activityRows = await completeRewardRead((f,t) => supabaseAdmin.from('verified_activities').select('activity_id,source_chain_id,source_tx_hash,source_log_index,user_wallet,kind,status,evidence_source,amount_raw').eq('source_chain_id',677).order('activity_id').range(f,t));
+  const activityById = new Map(activityRows.map(v => [v.activity_id,v]));
+  const ledger = (ledgerData ?? []).map(l => ({ ...toRow(l), canonicalMismatch: l.provenance_state === 'VERIFIED' && ['CORE_SWAP','CORE_SWAP_V2'].includes(l.reason) && !canonicalLedgerEvidence(l, activityById.get(l.verified_activity_id ?? '')) }));
   const refereeIds = [...new Set(ledger.map((r) => r.refereeId).filter((x): x is string => !!x))];
   const evidence = new Map<string, ReconLedgerRow[]>();
   if (refereeIds.length) {
-    const { data } = await supabaseAdmin.from("flow_points_ledger").select(cols).in("user_id", refereeIds).eq("chain_id", MAINNET_CHAIN_ID).limit(5000);
-    for (const l of data ?? []) evidence.set(l.user_id, [...(evidence.get(l.user_id) ?? []), toRow(l)]);
+    const data = await completeRewardRead((f, t) => supabaseAdmin.from("flow_points_ledger").select(cols).in("user_id", refereeIds).eq("chain_id", MAINNET_CHAIN_ID).order('id').range(f, t));
+    for (const l of data ?? []) evidence.set(l.user_id, [...(evidence.get(l.user_id) ?? []), { ...toRow(l), canonicalMismatch: !canonicalLedgerEvidence(l, activityById.get(l.verified_activity_id ?? '')) }]);
   }
   const recon = reconcileAccount(
     { userId: args.userId, createdAt: new Date(profile?.created_at ?? Date.now()).toISOString(), storedFlowPoints: Number(profile?.flow_points ?? 0) + ledger.filter((r) => r.reason === "SIGNUP_BONUS_REFEREE" || r.reason === "REFERRAL_SIGNUP_BONUS").reduce((s, r) => s + r.points, 0), storedPointsSelf: Number(profile?.points_self ?? 0), storedReferralSignup: Number(profile?.points_referral_signup ?? 0), ledger },
@@ -78,22 +84,27 @@ export async function resolvePersonalProgress(args: { userId: string; emailVerif
   // the canonical attributeSignupAward() proves provenance + verified funding.
   const signupMainnet = await attributeOwnSignupRows(supabaseAdmin, ledgerData ?? [], wallet);
   const excludedIds = new Set(recon.excluded.map((r) => r.rowId));
+  const v2Destinations = await completeRewardRead((f,t) => supabaseAdmin.from('reward_award_destinations').select('ledger_id').eq('destination','VAULT_V2').order('ledger_id').range(f,t));
+  const v2Ids = new Set(v2Destinations.map(d => d.ledger_id));
+  // Recorded Mainnet history is separate from payable eligibility. Never use
+  // profile lifetime aggregates that may contain old Testnet awards.
+  const mainnetRecorded = ledger.filter(r => r.chainId === MAINNET_CHAIN_ID || signupMainnet.has(r.id) || (r.chainId == null && r.reason.startsWith('REFERRAL_') && recon.eligibleRowIds.includes(r.id))).reduce((s,r) => s + Math.max(0,r.points),0);
   const progression = computeRewardProgression({
-    ledger: ledger.map((r) => ({ points: r.points, excluded: (r.chainId === MAINNET_CHAIN_ID || r.chainId == null) && (!recon.eligibleRowIds.includes(r.id) || excludedIds.has(r.id) || ((r.reason === 'SIGNUP_BONUS_REFEREE' || r.reason === 'REFERRAL_SIGNUP_BONUS') && !signupMainnet.has(r.id))), chainId: signupMainnet.has(r.id) ? MAINNET_CHAIN_ID : r.chainId, fundingState: r.fundingState, programId: r.programId })),
+    ledger: ledger.map((r) => ({ points: r.points, destination: v2Ids.has(r.id) ? 'VAULT_V2' : 'LEGACY', excluded: (r.chainId === MAINNET_CHAIN_ID || r.chainId == null) && (!recon.eligibleRowIds.includes(r.id) || excludedIds.has(r.id) || ((r.reason === 'SIGNUP_BONUS_REFEREE' || r.reason === 'REFERRAL_SIGNUP_BONUS') && !signupMainnet.has(r.id))), chainId: signupMainnet.has(r.id) ? MAINNET_CHAIN_ID : r.chainId, fundingState: r.fundingState, programId: r.programId })),
     reconciledPoints: recon.authoritative,
     reviewHeldPoints: recon.pendingReview,
     historicalNonclaimable: recon.nonclaimableHistorical,
     reconciliationOk: recon.classification === "MATCH" || recon.classification === "EXPLAINED_DIFFERENCE",
     // V36: same Total Points rule as /api/users/incentives (profile + ledger-only signup bonuses).
-    storedFlowPoints: Number(profile?.flow_points ?? 0) + ledger.filter((r) => r.reason === "SIGNUP_BONUS_REFEREE" || r.reason === "REFERRAL_SIGNUP_BONUS").reduce((t, r) => t + Number(r.points ?? 0), 0),
+    storedFlowPoints: mainnetRecorded,
     walletBound: !!wallet,
     allocations,
     nowSec: Math.floor(Date.now() / 1000),
   });
   progression.recordedComposition = {
     storedHistory: Number(profile?.flow_points ?? 0),
-    ownSignup: ledger.filter((r) => r.reason === 'SIGNUP_BONUS_REFEREE').reduce((s, r) => s + r.points, 0),
-    referralSignup: ledger.filter((r) => r.reason === 'REFERRAL_SIGNUP_BONUS').reduce((s, r) => s + r.points, 0),
+    ownSignup: ledger.filter((r) => r.reason === 'SIGNUP_BONUS_REFEREE' && signupMainnet.has(r.id)).reduce((s, r) => s + r.points, 0),
+    referralSignup: ledger.filter((r) => r.reason === 'REFERRAL_SIGNUP_BONUS' && signupMainnet.has(r.id)).reduce((s, r) => s + r.points, 0),
   };
   const historicalHeld = recon.excluded.filter((r) => r.cause === 'OWNER_REVIEWED_HISTORICAL_HOLD').reduce((s, r) => s + r.points, 0);
   progression.reconciliationEvidence = { coreSwap: recon.breakdown.coreSwap, historicalHeld, unsupportedStored: Math.max(0, recon.nonclaimableHistorical - historicalHeld), provenanceHeld: recon.excluded.filter((r) => r.cause === 'PROVENANCE_REVIEW_REQUIRED').reduce((s, r) => s + r.points, 0), unresolvedReview: recon.unresolvedReviewPoints, classification: recon.classification, difference: recon.difference };
@@ -130,7 +141,7 @@ export async function resolvePersonalProgress(args: { userId: string; emailVerif
     const staged = rows.map((r) => { const b = r.settlement_batch_id ? win.get(r.settlement_batch_id) : undefined;
       return { r, b, stage: approvalStage({ status: r.status, linked: !!b, claimStartSec: b ? Number(b.claim_start) : null, claimEndSec: b ? Number(b.claim_end) : null }, now) }; });
     const sum = (k: string) => staged.filter((x) => x.stage === k).reduce((s, x) => s + Number(x.r.points), 0);
-    const waiting = staged.filter((x) => x.stage === "PUBLISHED_WAITING_FOR_CLAIM_WINDOW").map((x) => Number(x.b!.claim_start)).sort((a, b) => a - b);
+    const waiting = staged.filter((x) => x.stage === "PUBLISHED_WAITING_FOR_CLAIM_WINDOW").flatMap((x) => x.b ? [Number(x.b.claim_start)] : []).sort((a, b) => a - b);
     payoutApproval = {
       awaitingApproval: sum("AWAITING_APPROVAL"),
       awaitingPublicationFlow: sum("AWAITING_PUBLICATION"),
@@ -168,16 +179,18 @@ async function attributeOwnSignupRows(admin: any, rows: any[], boundWallet: stri
   try {
     const refereeOf = (l: any) => l.reason === "SIGNUP_BONUS_REFEREE" ? l.user_id : String(l.metadata?.refereeId ?? "");
     const refIds = [...new Set(signup.map(refereeOf).filter(Boolean))];
-    const [{ data: budget }, { data: refProfiles }, { data: refAwards }] = await Promise.all([
+    const [budgetResult, refProfiles, refAwards] = await Promise.all([
       admin.from("reward_budgets").select("funding_verified").eq("program_id", "SIGNUP_BONUS").maybeSingle(),
-      admin.from("profiles").select("id,created_at,wallet_address").in("id", refIds),
-      admin.from("flow_points_ledger").select("user_id,wallet_address").eq("reason", "SIGNUP_BONUS_REFEREE").in("user_id", refIds),
+      completeRewardRead<any>((f,t) => admin.from("profiles").select("id,created_at,wallet_address").in("id", refIds).order('id').range(f,t)),
+      completeRewardRead<any>((f,t) => admin.from("flow_points_ledger").select("user_id,wallet_address").eq("reason", "SIGNUP_BONUS_REFEREE").in("user_id", refIds).order('id').range(f,t)),
     ]);
+    if (budgetResult.error) throw new Error('Signup funding evidence unavailable');
+    const budget = budgetResult.data;
     const refWallet = new Map<string, string | null>((refAwards ?? []).map((r: any) => [r.user_id, r.wallet_address?.toLowerCase() ?? null]));
     const wallets = [...new Set([...refWallet.values()].filter(Boolean))] as string[];
     const counts = new Map<string, number>();
     if (wallets.length) {
-      const { data } = await admin.from("flow_points_ledger").select("wallet_address").eq("reason", "SIGNUP_BONUS_REFEREE").in("wallet_address", wallets);
+      const data = await completeRewardRead<any>((f,t) => admin.from("flow_points_ledger").select("wallet_address").eq("reason", "SIGNUP_BONUS_REFEREE").in("wallet_address", wallets).order('id').range(f,t));
       for (const r of data ?? []) { const w = String(r.wallet_address).toLowerCase(); counts.set(w, (counts.get(w) ?? 0) + 1); }
     }
     const created = new Map<string, string>((refProfiles ?? []).map((p: any) => [p.id, new Date(p.created_at).toISOString()]));
@@ -198,6 +211,6 @@ async function attributeOwnSignupRows(admin: any, rows: any[], boundWallet: stri
       });
       if (a === "MAINNET_SIGNUP_ALLOCATION") out.add(l.id);
     }
-  } catch { /* fail closed: nothing counts */ }
+  } catch { throw new Error('Signup attribution unavailable; no balance assumed'); }
   return out;
 }

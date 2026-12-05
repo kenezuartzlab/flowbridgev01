@@ -1,10 +1,18 @@
+# BOT Mainnet rewards hardening — 2026-12-05
+- [x] Harden daily allowance, referral qualification and complete financial reads.
+- [x] Audit ingestion, destination, funding, approval and claim boundaries with aggregate-only live evidence.
+- [x] Add review-only epoch-4 recovery and local adversarial tests; no settlement rewrite or executor.
+- [x] Add truthful approval-program selection and opt-in claim reminders (selection save remains unapplied and disabled).
+- [x] Focused checks, local-only SQL tests, 3,907 full tests, build/typecheck and embargo PASS; private report written and changes committed.
+- [ ] HOLD: database draft application, human financial approvals, release/reissue signatures and production publication are not authorized.
+
 # AutoTrade usable paper trading redesign (owner production screenshot, 2026-12-04)
 - [x] Inspected all four uniquely matched reported orders without exposing account identity: three recorded EXPIRED decisions while remaining ARMED; schedule 334 is paused and the last real heartbeat is 2026-11-30.
 - [x] Added service-only atomic expiry/control transitions and event preservation; terminal orders cannot advance, stale orders only offer expiry sync, and retained holdings remain available without forced selling.
 - [x] Rebuilt the mobile-first paper ticket with Limit Buy, inventory-safe Limit Sell, Auto Buy & Sell, exact-amount executable quotes, human statuses, order groups, fills/fees/P&L, timelines, and real worker health.
 - [x] Added a separate deterministic demo sandbox with fixed fictional prices, seeded demo-only inventory, and no market fallback; market and demo orders, balances, quotes, and receipts remain isolated.
 - [x] Verified 82 focused engine/form/API/RBAC/expiry/inventory/demo tests and actual-component mobile 390/desktop full demo buy→sell with no overflow/browser errors or terminal Resume; restored missing wallet connector packages required for hydration.
-- [ ] Complete full regression baseline and final build signal review.
+- [x] Full regression baseline verified in the rewards hardening turn: 3,907/3,907 tests; final build OK.
 - [ ] HOLD: production publish and schedule 334 resumption require the existing isolated-release/security gates and verified scheduled heartbeat; live/public/registry remain OFF.
 
 # AutoTrade paper access follow-up (owner mobile screenshot, 2026-11-28)

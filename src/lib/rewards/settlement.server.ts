@@ -36,6 +36,7 @@ const WEI = 10n ** 18n;
 export async function readChainState(): Promise<ChainState | null> {
   try {
     const c = client();
+    if (await c.getChainId() !== MAINNET_CHAIN_ID) return null;
     const rd = <T,>(functionName: string, args: unknown[] = [], address: Address = DISTRIBUTOR) =>
       c.readContract({ address, abi: ABI, functionName: functionName as never, args: args as never }) as Promise<T>;
     const token = await rd<Address>("token");
@@ -51,6 +52,7 @@ export async function readChainState(): Promise<ChainState | null> {
 export async function readPublisherRoles(): Promise<Record<RoleName, boolean> | null> {
   try {
     const c = client();
+    if (await c.getChainId() !== MAINNET_CHAIN_ID) return null;
     const names = Object.keys(DISTRIBUTOR_ROLES) as RoleName[];
     const vals = await Promise.all(names.map((n) => c.readContract({ address: DISTRIBUTOR, abi: ABI, functionName: "hasRole", args: [DISTRIBUTOR_ROLES[n], SETTLEMENT_SIGNER.address] })));
     return Object.fromEntries(names.map((n, i) => [n, vals[i]])) as Record<RoleName, boolean>;
@@ -58,7 +60,7 @@ export async function readPublisherRoles(): Promise<Record<RoleName, boolean> | 
 }
 
 export async function readEpoch(epochId: number) {
-  try { return await client().readContract({ address: DISTRIBUTOR, abi: ABI, functionName: "getEpoch", args: [BigInt(epochId)] }); } catch { return null; }
+  try { const c = client(); if (await c.getChainId() !== MAINNET_CHAIN_ID) return null; return await c.readContract({ address: DISTRIBUTOR, abi: ABI, functionName: "getEpoch", args: [BigInt(epochId)] }); } catch { return null; }
 }
 
 type Admin = Awaited<typeof import("@/integrations/supabase/client.server")>["supabaseAdmin"];
@@ -379,7 +381,7 @@ export async function readCanaryStatus() {
 
 /** V34 — read-only claim flag for one leaf (null when the chain is unreadable). */
 export async function readIsClaimed(epochId: number, index: number): Promise<boolean | null> {
-  try { return await client().readContract({ address: DISTRIBUTOR, abi: ABI, functionName: "isClaimed", args: [BigInt(epochId), BigInt(index)] }) as boolean; } catch { return null; }
+  try { const c = client(); if (await c.getChainId() !== MAINNET_CHAIN_ID) return null; return await c.readContract({ address: DISTRIBUTOR, abi: ABI, functionName: "isClaimed", args: [BigInt(epochId), BigInt(index)] }) as boolean; } catch { return null; }
 }
 
 /** V36.3A — read-only signup award provenance reconciliation (no ledger writes). */

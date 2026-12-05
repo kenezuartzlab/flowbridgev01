@@ -16,6 +16,7 @@ export type ProgressThreshold = (typeof PROGRESS_THRESHOLDS)[number];
 export type EarningSource = "CORE_SWAP" | "SIGNUP_BONUS" | "REFERRAL_MILESTONE" | "OTHER";
 
 export interface ProgressionLedgerRow {
+  destination?: 'LEGACY' | 'VAULT_V2';
   excluded?: boolean;
   points: number;
   chainId: number | null;
@@ -52,6 +53,9 @@ export interface ProgressionInput {
 }
 
 export interface RewardProgression {
+  vaultV2PendingFunding?: number;
+  /** Recorded funded V2 ledger total, not a live uncredited or claimable balance. */
+  vaultV2FundedRecorded?: number;
   /** Accepted but unreserved rows, grouped without cross-program funding. */
   pendingFundingByProgram?: Record<EarningSource, number>;
   /** Account reconciliation blocks payout, even when individual rows are reserved. */
@@ -71,6 +75,7 @@ export interface RewardProgression {
   pendingUnfunded: number;
   reviewHeld: number;
   testnetExcluded: number;
+  unknownChainExcluded?: number;
   historicalNonclaimable: number;
   sources: Record<EarningSource, number>;
   settlementReady: boolean;
@@ -95,15 +100,21 @@ export function computeRewardProgression(i: ProgressionInput): RewardProgression
   let pendingUnfunded = 0;
   const pendingFundingByProgram: Record<EarningSource, number> = { CORE_SWAP: 0, SIGNUP_BONUS: 0, REFERRAL_MILESTONE: 0, OTHER: 0 };
   let testnet = 0;
+  let unknown = 0;
+  let v2Unfunded = 0, v2Funded = 0;
   for (const r of i.ledger) {
     const p = Math.floor(Number(r.points) || 0);
     if (p <= 0) continue;
     if (r.excluded) continue;
     const src = (KNOWN.includes(r.programId as EarningSource) ? r.programId : "OTHER") as EarningSource;
-    // V36.5: chain-less unfunded program rows (e.g. referral milestones) await
-    // funding; they are not Testnet. They still never count toward the minimum.
-    if (r.chainId == null && r.fundingState !== "FUNDED") { pendingUnfunded += p; pendingFundingByProgram[src] += p; continue; }
-    if (r.chainId !== MAINNET_CHAIN_ID) { testnet += p; continue; }
+    // Chain-less signup rows must be attributed by the server before entering
+    // this pure model. Unknown-chain awards never enter payable stages.
+    if (r.chainId !== MAINNET_CHAIN_ID) { if (r.chainId == null) unknown += p; else testnet += p; continue; }
+    if (r.destination === 'VAULT_V2') {
+      if (r.fundingState === 'FUNDED') v2Funded += p;
+      else { v2Unfunded += p; pendingUnfunded += p; }
+      continue;
+    }
     if (r.fundingState !== "FUNDED") { pendingUnfunded += p; pendingFundingByProgram[src] += p; continue; }
     funded += p;
     sources[src] += p;
@@ -145,6 +156,9 @@ export function computeRewardProgression(i: ProgressionInput): RewardProgression
     pendingUnfunded,
     reviewHeld: floor(i.reviewHeldPoints),
     testnetExcluded: testnet,
+    unknownChainExcluded: unknown,
+    vaultV2PendingFunding: v2Unfunded,
+    vaultV2FundedRecorded: v2Funded,
     historicalNonclaimable: floor(i.historicalNonclaimable),
     sources,
     settlementReady,

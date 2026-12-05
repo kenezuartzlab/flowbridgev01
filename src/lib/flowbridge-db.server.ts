@@ -611,11 +611,14 @@ export async function getUserPointsAndReferrals(userId: string) {
     "@/lib/rewards/flowPointsV2"
   );
   const dayKey = utcDayKey();
-  const { data: todayRows } = await supabaseAdmin
+  const { completeRewardRead } = await import('@/lib/rewards/completeRewardRead');
+  const todayRows = await completeRewardRead((f,t) => supabaseAdmin
     .from("flow_points_ledger")
     .select("points,reason")
     .eq("user_id", userId)
-    .eq("day_key", dayKey);
+    .eq('chain_id', 677).eq('provenance_state', 'VERIFIED')
+    .in('reason', ['CORE_SWAP', 'CORE_SWAP_V2'])
+    .eq("day_key", dayKey).order('id').range(f,t));
   const rows = todayRows ?? [];
   const flowPointsToday = rows.reduce((s: number, r: any) => s + Number(r.points ?? 0), 0);
   const coreSwapPointsToday = rows
@@ -627,30 +630,22 @@ export async function getUserPointsAndReferrals(userId: string) {
   );
 
   // Funded signup bonus — ledger-only (never mirrored into the profile aggregate).
-  const { data: fundRows } = await supabaseAdmin
+  const { resolvePersonalProgress } = await import('@/lib/rewards/rewardProgression.server');
+  const personalRewards = await resolvePersonalProgress({ userId, emailVerified: true });
+  const fundRows = await completeRewardRead((f,t) => supabaseAdmin
     .from("flow_points_ledger")
     .select("points, reason, funding_state, metadata")
     .eq("user_id", userId)
-    .in("reason", ["SIGNUP_BONUS_REFEREE", "REFERRAL_SIGNUP_BONUS"]);
+    .in("reason", ["SIGNUP_BONUS_REFEREE", "REFERRAL_SIGNUP_BONUS"])
+    .eq('policy_version','FUNDED_SIGNUP_BONUS_V1').eq('funding_state','FUNDED').or('chain_id.is.null,chain_id.eq.677').order('id').range(f,t));
   const signupRows = (fundRows ?? []) as any[];
-  const signupBonusPoints = signupRows
-    .filter((r) => r.reason === "SIGNUP_BONUS_REFEREE")
-    .reduce((s, r) => s + Number(r.points ?? 0), 0);
-  const referrerSignupBonusPoints = signupRows
-    .filter((r) => r.reason === "REFERRAL_SIGNUP_BONUS")
-    .reduce((s, r) => s + Number(r.points ?? 0), 0);
+  const signupBonusPoints = personalRewards.progression.recordedComposition?.ownSignup ?? 0;
+  const referrerSignupBonusPoints = personalRewards.progression.recordedComposition?.referralSignup ?? 0;
   const signupPaidReferees = new Set(
     signupRows.filter((r) => r.reason === "REFERRAL_SIGNUP_BONUS").map((r) => String(r.metadata?.refereeId ?? "")),
   );
   // Claim-minimum progress: only FUNDED Mainnet (677) or funded signup-bonus ledger rows count.
-  const { data: fundedRows } = await supabaseAdmin
-    .from("flow_points_ledger")
-    .select("points, reason, chain_id")
-    .eq("user_id", userId)
-    .eq("funding_state", "FUNDED");
-  const eligibleFundedPoints = ((fundedRows ?? []) as any[])
-    .filter((r) => Number(r.chain_id) === 677 || r.reason === "SIGNUP_BONUS_REFEREE" || r.reason === "REFERRAL_SIGNUP_BONUS")
-    .reduce((s, r) => s + Math.max(0, Math.floor(Number(r.points ?? 0))), 0);
+  const eligibleFundedPoints = personalRewards.progression.eligibleFundedFlow;
   const { getSignupProgramStatus } = await import("@/lib/rewards/signupBonus.server");
   const signupProgram = await getSignupProgramStatus();
   const { signupPresentation } = await import('@/lib/rewards/referralPresentation');
@@ -791,7 +786,7 @@ export async function getUserPointsAndReferrals(userId: string) {
     rewardedReferrals,
     rewardedReferralsThisMonth,
     referralMonthlyCap: DEFAULT_FLOW_POINTS_V2_POLICY.referralMonthlyCap,
-    flowPoints: Number(user.flow_points ?? 0) + signupBonusPoints + referrerSignupBonusPoints,
+    flowPoints: personalRewards.progression.earnedPoints,
     claimedTokens: user.claimed_tokens,
     referralCode: user.referral_code,
     referredBy: user.referred_by,
@@ -840,49 +835,8 @@ export async function bindUserWallet(userId: string, walletAddress: string, nonc
   return data;
 }
 
-export async function claimFlowPoints(userId: string, emailVerified: boolean) {
-  const { data: user } = await supabaseAdmin
-    .from("profiles")
-    .select("*")
-    .eq("id", userId)
-    .maybeSingle();
-  if (!user) throw new Error("Profile not found");
-
-  if (!emailVerified) throw new Error("Please verify your email before claiming FLOW.");
-  if (!user.wallet_address) throw new Error("Bind your Web3 wallet before claiming FLOW.");
-
-  // Community follows are self-reported and cannot be verified, so they are
-  // optional and never gate a FLOW claim.
-
-  const b = computeClaimable(user as any, await getRewardSettings());
-  if (b.claimable < b.claimThreshold) {
-    if (b.signupLocked > 0) {
-      throw new Error(
-        `Insufficient claimable FLOW. Referral-signup points unlock at $${b.unlockUsd} in swaps per ${b.claimThreshold.toLocaleString()}. Trade $${b.nextUnlockUsd} more to unlock the next ${b.claimThreshold.toLocaleString()}.`,
-      );
-    }
-    throw new Error(
-      `Insufficient FLOW points. A minimum of ${b.claimThreshold.toLocaleString()} claimable points is required.`,
-    );
-  }
-
-
-  const newSelf = 0;
-  const newActivity = 0;
-  const newSignup = b.signupLocked; // keep locked signup points until user swaps more
-  const newFlow = newSelf + newActivity + newSignup;
-
-  await supabaseAdmin
-    .from("profiles")
-    .update({
-      points_self: newSelf,
-      points_referral_activity: newActivity,
-      points_referral_signup: newSignup,
-      flow_points: newFlow,
-      claimed_tokens: (user.claimed_tokens ?? 0) + b.claimable,
-    })
-    .eq("id", userId);
-  return getUserPointsAndReferrals(userId);
+export async function claimFlowPoints(_userId: string, _emailVerified: boolean): Promise<never> {
+  throw new Error("Legacy off-chain conversion is retired. FLOW is claimable only from verified open Mainnet rounds or credited Vault V2 balances, with a user-signed transaction.");
 }
 
 

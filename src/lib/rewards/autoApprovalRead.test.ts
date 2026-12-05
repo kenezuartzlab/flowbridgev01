@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({ load: vi.fn() }));
 vi.mock('./approvalQueue.server', () => ({ loadQueueState: m.load }));
 vi.mock('@/integrations/supabase/client.server', () => ({ supabaseAdmin: { from: (table: string) => {
-  const q: any = { select: () => q, eq: () => q, gte: () => q, is: () => q,
+  const q: any = { select: () => q, eq: () => q, gte: () => q, is: () => q, order: () => q, range: () => q,
     maybeSingle: async () => ({ data: { enabled: true, suspended: false, acceptance_confirmed: true, policy_revision: 2, updated_by: 'operator' } }),
     then: (resolve: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(resolve) };
   return q;

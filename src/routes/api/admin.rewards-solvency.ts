@@ -11,7 +11,7 @@ export const Route = createFileRoute("/api/admin/rewards-solvency")({
         if (!gate.ok) return gate.response;
         try {
           const { buildRewardSolvencyReport } = await import("@/lib/rewards/rewardSolvency.server");
-          return jsonResponse(await buildRewardSolvencyReport());
+          return jsonResponse(await buildRewardSolvencyReport({ persistBatch: false }));
         } catch {
           return jsonResponse({ error: "Reward solvency report is temporarily unavailable." }, 503);
         }

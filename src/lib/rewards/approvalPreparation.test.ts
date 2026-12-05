@@ -3,7 +3,7 @@ const m = vi.hoisted(() => ({ report: vi.fn(), confirmed: false, writes: [] as s
 vi.mock('./rewardSolvency.server', () => ({ buildRewardSolvencyReport: m.report }));
 vi.mock('@/integrations/supabase/client.server', () => ({ supabaseAdmin: { from: (table: string) => {
   let operation = 'read';
-  const q: any = { select: () => q, eq: () => q, or: () => q, not: () => q, update: () => { operation = 'update'; return q; },
+  const q: any = { select: () => q, eq: () => q, or: () => q, not: () => q, order: () => q, range: () => q, update: () => { operation = 'update'; return q; },
     insert: async () => { m.writes.push(table); return { error: null }; },
     maybeSingle: async () => ({ data: { status: 'APPROVED', evidence_hash: 'hash', points: 25, user_id: 'recipient', wallet: '0x1111111111111111111111111111111111111111' } }),
     then: (resolve: (v: unknown) => unknown) => {

@@ -3,6 +3,7 @@
  * plus server-side USD valuation. No browser value is ever used.
  */
 import { supabaseAdmin } from '@/integrations/supabase/client.server';
+import { mainnetReceiptIdentity } from './mainnetReceiptIdentity';
 import {
   MAINNET_CHAIN_ID,
   verifyMainnetRouterV4CoreSwap,
@@ -11,6 +12,11 @@ import {
 
 const RPC = 'https://rpc.botchain.ai';
 const NATIVE = '0x0000000000000000000000000000000000000000';
+
+export async function storedActivityMatches(a: Pick<RouterV4CanonicalActivity, 'activityId' | 'txHash' | 'logIndex' | 'wallet' | 'amountRaw'> & { evidenceSource: string }): Promise<boolean> {
+  const { data: v, error } = await supabaseAdmin.from('verified_activities').select('source_chain_id,source_tx_hash,source_log_index,user_wallet,kind,status,evidence_source,amount_raw').eq('activity_id', a.activityId).maybeSingle();
+  return !error && !!v && v.source_chain_id === 677 && v.source_tx_hash?.toLowerCase() === a.txHash.toLowerCase() && v.source_log_index === a.logIndex && v.user_wallet?.toLowerCase() === a.wallet.toLowerCase() && v.kind === 'SWAP_EXECUTED' && v.status === 'CONFIRMED' && v.evidence_source === a.evidenceSource && String(v.amount_raw) === a.amountRaw.toString();
+}
 
 async function rpc<T>(method: string, params: unknown[]): Promise<T | null> {
   try {
@@ -80,6 +86,7 @@ export async function ingestMainnetRouterV4Swap(
     rpc<any>('eth_getTransactionByHash', [txHash]),
   ]);
   if (!receipt || !tx) return { status: 'NOT_FINAL', reason: 'receipt unavailable' };
+  if (!mainnetReceiptIdentity(chain, txHash, receipt, tx)) return { status: 'REJECTED', reason: 'RPC transaction identity mismatch' };
   // Wait (bounded) for finality depth so a just-confirmed swap is not missed.
   const mined = Number(BigInt(receipt.blockNumber ?? '0x0'));
   let head: string | null = null;
@@ -149,6 +156,7 @@ export async function ingestMainnetRouterV4Swap(
     if (outcome !== 'DUPLICATE') throw new Error(`verified activity write failed: ${outcome}`);
   }
 
+  if (!await storedActivityMatches(a)) return { status: 'REJECTED', reason: 'Stored canonical activity conflicts with receipt' };
   const priced = await mainnetTokenUsdPrice(a.tokenIn);
   const verifiedUsd = priced
     ? (Number(a.amountRaw) / 10 ** priced.decimals) * priced.price

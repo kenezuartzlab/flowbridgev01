@@ -8,6 +8,7 @@ import type { AdminContext } from "@/lib/admin/adminGate.server";
 import { automationBlocker, planAutoApprovals, validateAutoConfig, type AutoApprovalConfig } from "./autoApproval";
 import { approvalEvidence } from "./approvalQueue";
 import { SETTLEMENT_SIGNER } from "./settlementPlanner";
+import { completeRewardRead } from './completeRewardRead';
 
 async function db() { return (await import("@/integrations/supabase/client.server")).supabaseAdmin; }
 async function sha256(text: string) {
@@ -23,7 +24,7 @@ export async function readAutoConfig(): Promise<AutoApprovalConfig & { updatedAt
   return {
     policyRevision: Number(r.policy_revision ?? 0), enabled: !!r.enabled, suspended: !!r.suspended, acceptanceConfirmed: !!r.acceptance_confirmed,
     dailyBudgetFlow: Number(r.daily_budget_flow ?? 0), perWalletDailyCap: Number(r.per_wallet_daily_cap ?? 0),
-    enabledPrograms: r.enabled_programs ?? [], configuredBy: r.updated_by ?? null,
+    enabledPrograms: Array.isArray(r.enabled_programs) ? r.enabled_programs : [], configuredBy: r.updated_by ?? null,
     updatedAt: r.updated_at ?? null, updatedByEmail: r.updated_by_email ?? null,
   };
 }
@@ -31,6 +32,14 @@ export async function readAutoConfig(): Promise<AutoApprovalConfig & { updatedAt
 export async function setAutoConfig(a: AdminContext, patch: Partial<AutoApprovalConfig>) {
   if (a.role !== "super_admin") return { ok: false as const, error: "Super admin required." };
   const cur = await readAutoConfig();
+  if (patch.enabledPrograms !== undefined) {
+    if (!Array.isArray(patch.enabledPrograms) || patch.enabledPrograms.some(p => !['CORE_SWAP','SIGNUP_BONUS','REFERRAL_MILESTONE'].includes(p)) || new Set(patch.enabledPrograms).size !== patch.enabledPrograms.length) return { ok: false as const, error: 'Select only supported reward programs.' };
+    const admin = await db();
+    const { error } = await admin.rpc('set_funded_reward_programs' as never, { p_actor: a.userId, p_wallet: a.wallet, p_programs: patch.enabledPrograms, p_expected_updated_at: cur.updatedAt } as never);
+    if (error) return { ok: false as const, error: 'Program selection was not saved. The reviewed database safeguard must be applied first, or the configuration changed; refresh and review again. No funding or publication occurred.' };
+    return { ok: true as const };
+  }
+  if (patch.enabled === true && !cur.enabledPrograms.length) return { ok: false as const, error: 'Review and explicitly approve eligible programs first. The master switch alone approves nothing.' };
   const next: AutoApprovalConfig = { ...cur, enabled: patch.enabled ?? cur.enabled, suspended: patch.suspended ?? cur.suspended, policyRevision: 2, acceptanceConfirmed: patch.enabled ?? cur.enabled, configuredBy: a.userId };
   const err = validateAutoConfig(next);
   if (err) return { ok: false as const, error: err };
@@ -43,8 +52,8 @@ export async function setAutoConfig(a: AdminContext, patch: Partial<AutoApproval
 async function todayUsage() {
   const admin = await db();
   const [{ data: today, error }, { data: pending, error: e2 }] = await Promise.all([
-    admin.from("reward_payout_approvals").select("wallet,points").eq("status", "CONFIRMED").gte("confirmed_at", dayStart()),
-    admin.from("reward_payout_approvals").select("user_id,wallet,points,auto_approved,created_at").eq("status", "CONFIRMED").is("settlement_batch_id", null),
+    completeRewardRead((f,t) => admin.from("reward_payout_approvals").select("wallet,points").eq("status", "CONFIRMED").gte("confirmed_at", dayStart()).order('id').range(f,t)).then(data => ({ data, error: null })),
+    completeRewardRead((f,t) => admin.from("reward_payout_approvals").select("user_id,wallet,points,auto_approved,created_at").eq("status", "CONFIRMED").is("settlement_batch_id", null).order('id').range(f,t)).then(data => ({ data, error: null })),
   ]);
   if (error || e2) throw new Error("approval usage unavailable");
   const walletUsedToday: Record<string, number> = {};

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({ upsert: vi.fn(), insert: vi.fn(), report: vi.fn(), recovery: vi.fn() }));
 vi.mock('@/integrations/supabase/client.server', () => ({ supabaseAdmin: { from: (table: string) => {
-  const q = { select: () => q, eq: () => q, gt: () => q, not: () => q, limit: async () => ({data:[],error:null}), upsert: m.upsert, insert: m.insert };
+  const q = { select: () => q, eq: () => q, gt: () => q, not: () => q, order: () => q, range: async () => ({data:[],error:null}), limit: async () => ({data:[],error:null}), upsert: m.upsert, insert: m.insert };
   return q;
 } } }));
 vi.mock('./settlement.server', () => ({readChainState: vi.fn()}));

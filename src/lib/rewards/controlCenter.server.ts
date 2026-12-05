@@ -6,20 +6,23 @@
 import type { AdminContext } from "@/lib/admin/adminGate.server";
 import { approvalDecision, buildFundingQueue, capacityCheck, type QueueLedgerRow } from "./fundingQueue";
 import { readChainState } from "./settlement.server";
+import { completeRewardRead } from './completeRewardRead';
+import { canonicalLedgerEvidence } from './canonicalLedgerEvidence';
 
 const WEI = 10n ** 18n;
 async function db() { return (await import("@/integrations/supabase/client.server")).supabaseAdmin; }
 
 async function loadQueue() {
   const admin = await db();
-  const [ledger, profiles] = await Promise.all([
-    admin.from("flow_points_ledger").select("id,user_id,points,reason,chain_id,funding_state,reservation_id,program_id,policy_version,wallet_address,tx_hash,verified_activity_id,created_at,provenance_state").gt("points", 0).limit(5000),
-    admin.from("profiles").select("id,wallet_address").not("wallet_address", "is", null).limit(10000),
+  const [ledger, profiles, activities] = await Promise.all([
+    completeRewardRead((f,t) => admin.from("flow_points_ledger").select("id,user_id,points,reason,chain_id,funding_state,reservation_id,program_id,policy_version,wallet_address,tx_hash,source_log_index,verified_activity_id,created_at,provenance_state").gt("points", 0).order('id').range(f,t)).then(data => ({ data, error: null })),
+    completeRewardRead((f,t) => admin.from("profiles").select("id,wallet_address").not("wallet_address", "is", null).order('id').range(f,t)).then(data => ({ data, error: null })),
+    completeRewardRead((f,t) => admin.from('verified_activities').select('activity_id,source_chain_id,source_tx_hash,source_log_index,user_wallet,kind,status,evidence_source,amount_raw').eq('source_chain_id',677).order('activity_id').range(f,t)),
   ]);
   if (ledger.error || profiles.error) throw new Error("ledger unavailable");
-  if ((ledger.data?.length ?? 0)>=5000 || (profiles.data?.length ?? 0)>=10000) throw new Error('Queue inventory exceeds safe bounds');
   const wallets = new Map((profiles.data ?? []).map((p: any) => [p.id as string, p.wallet_address as string | null]));
-  return buildFundingQueue((ledger.data ?? []) as QueueLedgerRow[], wallets);
+  const byActivity = new Map(activities.map(v => [v.activity_id,v]));
+  return buildFundingQueue((ledger.data ?? []).map(l => ({ ...l, canonicalMismatch: l.provenance_state === 'VERIFIED' && !canonicalLedgerEvidence(l, byActivity.get(l.verified_activity_id ?? '')) })) as QueueLedgerRow[], wallets);
 }
 
 function capacityError(programId: string, checks: unknown): string {

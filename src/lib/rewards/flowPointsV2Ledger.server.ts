@@ -9,6 +9,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getRewardSettings } from "@/lib/appConfig.server";
 import { validateApprovedRewardPolicy } from './approvedRewardPolicy';
+import { completeRewardRead } from './completeRewardRead';
 import {
   DEFAULT_FLOW_POINTS_V2_POLICY,
   FLOW_POINTS_V2_VERSION,
@@ -52,13 +53,13 @@ export async function resolveFlowPointsV2Policy(): Promise<FlowPointsV2Policy> {
 
 /** Sum of core-swap points already granted to a bound wallet for a UTC day. */
 export async function awardedCoreSwapPointsToday(walletAddress: string, dayKey: string) {
-  const { data, error } = await supabaseAdmin
+  const data = await completeRewardRead((from, to) => supabaseAdmin
     .from("flow_points_ledger")
     .select("points")
     .eq("wallet_address", walletAddress)
+    .eq('chain_id', 677)
     .in("reason", [...CORE_SWAP_LEDGER_REASONS])
-    .eq("day_key", dayKey).eq('provenance_state', 'VERIFIED');
-  if (error) throw new Error('Reward daily usage unavailable');
+    .eq("day_key", dayKey).eq('provenance_state', 'VERIFIED').order('id').range(from, to));
   return (data ?? []).reduce((sum: number, r: any) => sum + Number(r.points ?? 0), 0);
 }
 
@@ -152,11 +153,11 @@ export async function accrueCoreSwapPoints(input: {
   // Anti-wash: rapid reverse-pair round trip → REVIEW (0 until resolved).
   if (input.tokenIn && input.tokenOut && computed.award > 0) {
     const since = new Date(eventAt.getTime() - 10 * 60 * 1000).toISOString();
-    const { data: recent } = await supabaseAdmin
+    const recent = await completeRewardRead((f,t) => supabaseAdmin
       .from("flow_points_ledger")
       .select("metadata, created_at")
       .eq("wallet_address", wallet)
-      .eq('provenance_state', 'VERIFIED').limit(5000);
+      .eq('chain_id', 677).eq('day_key', eventDay).eq('provenance_state', 'VERIFIED').order('id').range(f,t));
     const prior = (recent ?? [])
       .map((r: any) => ({
         tokenIn: String(r.metadata?.tokenIn ?? ""),
@@ -237,12 +238,12 @@ export async function accrueCoreSwapPoints(input: {
 
 /** Qualified activity state for a referred user, derived from the V2 ledger. */
 export async function refereeQualifiedState(userId: string) {
-  const { data } = await supabaseAdmin
+  const data = await completeRewardRead((from, to) => supabaseAdmin
     .from("flow_points_ledger")
     .select("points, verified_usd, day_key")
     .eq("user_id", userId)
     .eq("chain_id", 677)
-    .in("reason", [...CORE_SWAP_LEDGER_REASONS]).eq("provenance_state", "VERIFIED");
+    .in("reason", [...CORE_SWAP_LEDGER_REASONS]).eq("provenance_state", "VERIFIED").order('id').range(from, to));
   const rows = (data ?? []).filter((r: any) => Number(r.points ?? 0) > 0);
   const days = new Set(rows.map((r: any) => String(r.day_key ?? "")));
   return {

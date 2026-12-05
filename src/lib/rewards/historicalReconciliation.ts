@@ -46,6 +46,7 @@ export interface ReconLedgerRow {
   reservationId: string | null;
   fundingState: string | null;
   provenanceState?: string | null;
+  canonicalMismatch?: boolean;
 }
 
 export interface ReconAccountInput {
@@ -101,7 +102,7 @@ export const MILESTONE_POINTS = { FIRST_SWAP: 15, VOLUME_100: 35, ACTIVE_DAYS_3:
 export function mainnetSwapEvidence(rows: ReconLedgerRow[]): ReconLedgerRow[] {
   const seen = new Set<string>();
   return rows.filter((r) => {
-    if (!CORE_SWAP.has(r.reason) || r.chainId !== MAINNET_CHAIN_ID || r.points <= 0) return false;
+    if (!CORE_SWAP.has(r.reason) || r.chainId !== MAINNET_CHAIN_ID || r.points <= 0 || r.canonicalMismatch) return false;
     if ((r.provenanceState !== "VERIFIED" && r.provenanceState !== "EXCEPTION_APPROVED") || !r.evidenceKey || !Number.isFinite(r.verifiedUsd) || Number(r.verifiedUsd) < 5 || r.points > Math.floor(Number(r.verifiedUsd))) return false;
     const key = r.evidenceKey;
     if (seen.has(key)) return false;
@@ -141,6 +142,10 @@ export function reconcileAccount(
 
   for (const r of acct.ledger) {
     if (r.points === 0) continue;
+    if (r.chainId !== MAINNET_CHAIN_ID && !(r.chainId == null && (SIGNUP.has(r.reason) || MILESTONE[r.reason]))) {
+      excluded.push({ rowId: r.id, reason: r.reason, points: r.points, cause: `NON_MAINNET_CHAIN_${r.chainId ?? "NULL"}` });
+      continue;
+    }
     // The reviewed historical hold is row-scoped, never lifted by later referee activity.
     if (review && MILESTONE[r.reason] && r.createdAt <= review.decidedAt) {
       excluded.push({ rowId: r.id, reason: r.reason, points: r.points, cause: "OWNER_REVIEWED_HISTORICAL_HOLD" });

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { RefreshCw } from "lucide-react";
 import { PayoutOperations } from './PayoutOperations';
 import { EvidenceReview, RewardsPipeline } from './EvidenceReview';
+import { Checkbox } from '@/components/ui/checkbox';
 
 type Snapshot = { id: string; program_id: string; total_points: number; row_count: number; account_count: number; snapshot_hash: string; status: string; proposed_by_email: string; approved_by_email: string | null; confirmed_by_email: string | null; confirmed_at: string | null; created_at: string; canApprove:boolean };
 type State = {
@@ -62,6 +63,7 @@ type ApprovalQueueState = {
 const HOLD_TEXT: Record<string, string> = { AUTOMATION_OFF: "Automation off", PROGRAM_NOT_ENABLED: "Program not enabled", PUBLISHER_RECIPIENT_REVIEW: "Publisher wallet — independent review", BACKING_UNAVAILABLE: "Backing unreadable", DISTRIBUTOR_PAUSED: "Distributor paused", INSUFFICIENT_BACKING: "Insufficient backing", DAILY_BUDGET_EXHAUSTED: "Daily budget used", WALLET_DAILY_CAP: "Wallet daily cap", BATCH_CAP: "Batch limit" };
 function AutoBudget({ wallet, isSuper, busy, act }: { wallet: string; isSuper: boolean; busy: string | null; act: (key: string, body: Record<string, unknown>, ok: string) => Promise<void> }) {
   const qc = useQueryClient();
+  const [selectedPrograms, setSelectedPrograms] = useState<string[] | null>(null);
 
   const q = useQuery({
     queryKey: ["auto-approval", wallet],
@@ -73,12 +75,14 @@ function AutoBudget({ wallet, isSuper, busy, act }: { wallet: string; isSuper: b
   if (q.isLoading) return <p className="text-[12px] text-muted">Loading automatic approval…</p>;
   if (q.error || !q.data) return <p role="alert" className="text-[12px] text-danger">{q.error?.message ?? "Unavailable."}</p>;
   const d = q.data; const c = d.config;
+  const programs: string[] = selectedPrograms ?? (Array.isArray(c.enabledPrograms) ? c.enabledPrograms : []);
   const run = async (key: string, body: Record<string, unknown>, ok: string) => { await act(key, { action: "auto-config", ...body }, ok); qc.invalidateQueries({ queryKey: ["auto-approval"] }); };
   const held: Record<string, number> = {}; for (const h of d.held) held[h.reason] = (held[h.reason] ?? 0) + 1;
 
   return (
     <div className="space-y-2 rounded-xl border border-hairline bg-card p-3 text-[12px]">
       <p className="font-black">Automatic funded rewards</p>
+      {c.enabled && !c.enabledPrograms?.length && <p role="status" className="text-warning">No programs selected — automatic approval currently approves nothing.</p>}
       <p className={d.blocker ? "text-muted" : "font-bold text-success"}>{d.blocker ? `OFF — ${d.blocker}` : "ON — legitimate funded rewards are approved automatically. One publisher signature is required per batch."}</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[["Existing daily limit", d.budget.dailyBudgetFlow], ["Committed today", d.budget.committedTodayFlow], ["Available backed capacity", d.budget.remainingFlow], ["Distributor free", d.budget.freeBackingFlow ?? "unreadable"]].map(([k, v]) => <div key={k as string} className="rounded-lg border border-hairline p-2"><p className="text-muted">{k}</p><p className="font-black">{typeof v === "number" ? `${fmt(v)} FLOW` : v}</p></div>)}
@@ -88,6 +92,9 @@ function AutoBudget({ wallet, isSuper, busy, act }: { wallet: string; isSuper: b
       {d.excluded?.filter((e: { reason: string; points: number }) => e.points > 0 && e.reason !== "ALREADY_PROPOSED").map((e: { reason: string; points: number }, i: number) => <p key={i} className="text-warning">{fmt(e.points)} funded Points held — {e.reason === "NOT_RECONCILED" ? "account history does not reconcile with verified earning records; super admin must review the discrepancy, not create another payout approval" : e.reason === "UNDER_REVIEW" ? "earning evidence remains under review" : e.reason.replaceAll("_", " ").toLowerCase()}.</p>)}
       {isSuper && (
         <div className="space-y-2 border-t border-hairline pt-2">
+          <fieldset className="space-y-2"><legend className="font-bold">Eligible programs for routine V1 approval</legend>{['CORE_SWAP','SIGNUP_BONUS','REFERRAL_MILESTONE'].map(p => <label key={p} className="flex min-h-11 items-center gap-2"><Checkbox checked={programs.includes(p)} disabled={!!busy} onCheckedChange={checked => setSelectedPrograms(checked ? [...programs.filter(x => x !== p), p] : programs.filter(x => x !== p))} />{p.replaceAll('_',' ')}</label>)}</fieldset>
+          <p className="text-muted">Verified, funded V1 sources only. Vault V2 awards, historical holds and publisher recipients remain excluded. Selecting a program does not fund it or sign a payout.</p>
+          <Button variant="outline" disabled={!!busy || selectedPrograms === null} onClick={() => { if (confirm(`Approve routine eligibility for ${programs.join(', ') || 'no programs'}? Existing funding and limits remain unchanged; publisher signing stays manual.`)) void run('programs', { enabledPrograms: programs }, 'Program selection saved'); }}>Approve selected programs</Button>
           <div className="flex flex-wrap gap-2">
             <Button disabled={!!busy} onClick={() => { if (c.enabled || confirm("Enable the revised automatic approval policy using existing verified funding and campaign limits? Publishing remains manually signed.")) run("ae", { enabled: !c.enabled }, c.enabled ? "Automatic approval off" : "Automatic approval on"); }}>{c.enabled ? "Turn off" : "Enable funded rewards"}</Button>
             <button type="button" disabled={!!busy} onClick={() => run("as", { suspended: !c.suspended }, "Updated")} className={`rounded-xl border px-3 py-1.5 font-bold ${c.suspended ? "border-danger/40 text-danger" : "border-hairline"}`}>{c.suspended ? "Suspended — resume" : "Emergency suspend"}</button>
