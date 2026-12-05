@@ -45,3 +45,25 @@ Database (aggregates only):
 
 ## Not done / needs authorization
 Funding, budget changes, releasing an epoch, publishing a round, any signing or contract write, and the app production publish. The BNB Swap embargo is unchanged.
+
+## Correction addendum (02:45 UTC, after commit 611a98a0)
+Defect: `readReadinessDb` filtered `chain_id !== 6770` (a typo for 677). It also read unfunded rows with a single `.limit(10000)` request, which the 1,000-row Data API default truncates, and it truncated wei with `split('.')`.
+
+| Unfunded aggregate | Before (611a98a0) | After |
+|---|---|---|
+| Shown as "Earned, unfunded" | 14,853 (single lump) | split below |
+| V1-round payable deficit (chain 677, non-V2) | included in lump | **0** |
+| Vault V2 destination (chain 677) | included in lump | **10,642**: 9,003 post-cutover VERIFIED Core Swap; 499 pre-cutover VERIFIED Core Swap; 515 PENDING Core Swap; 625 PENDING unattributed |
+| Other chains (968 testnet) | wrongly counted | 3,786, excluded and labelled |
+| Unknown chain (non-signup) | wrongly counted | 425, excluded and labelled |
+
+The earlier text calling 9,003 "the" unfunded figure is correct only for verified post-cutover V2 Core Swap. None of it is V1 payable, and V1 and V2 are never mixed.
+
+Fixes:
+- `classifyUnfunded`: only chain 677 counts as Mainnet. A row with no chain counts only for the source-approved signup reasons; every other row is excluded and labelled. V2 destinations are reported separately.
+- `pageAll`: pages through results 1,000 rows at a time with a bound. An error or exceeding the bound returns UNKNOWN.
+- `weiToWholeFlow`: exact BigInt conversion. Fractional or malformed values return UNKNOWN.
+- GET remains SELECT/eth_call-only with `persistBatch:false` (`buildSettlement` persists only when `persistBatch !== false`). It is behind `requireAdmin`, and a failed read becomes UNKNOWN.
+- Round #4 still shows as EXPIRED_UNCLAIMED_ROUND.
+
+Tests: the negative tests cover chains 677, 968, 56, 6770 and null, plus V2 separation, wei precision and pagination truncation. No live DB writes.

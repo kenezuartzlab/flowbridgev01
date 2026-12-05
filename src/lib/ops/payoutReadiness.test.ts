@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { payoutReadiness, type ReadinessChain, type ReadinessDb } from './payoutReadiness';
+import { classifyUnfunded, weiToWholeFlow, payoutReadiness, type ReadinessChain, type ReadinessDb } from './payoutReadiness';
 import { buildApprovalQueue, type ApprovalAccountRow } from '@/lib/rewards/approvalQueue';
 import { claimMinimumForEpoch } from '@/lib/rewards/claimMinimumPolicy';
 
@@ -8,7 +8,7 @@ const day = 86400;
 const chain = (o: Partial<ReadinessChain> = {}): ReadinessChain => ({ paused: false, publisherHasRole: true, nonceLatest: 17, noncePending: 17,
   epochs: [{ id: 3, allocation: 1122, claimed: 1122, claimStart: NOW - 40 * day, claimEnd: NOW - 10 * day, cancelled: false, released: false }], ...o });
 const db = (o: Partial<ReadinessDb> = {}): ReadinessDb => ({ fundedUnallocated: 0, fundedUnallocatedWallets: 0, proposed: { count: 0, flow: 0 }, approved: { count: 0, flow: 0 },
-  confirmedUnlinked: { count: 0, flow: 0 }, preparedUnpublished: null, unknownAttempts: 0, unfundedByProgram: {}, heldHistorical: 0,
+  confirmedUnlinked: { count: 0, flow: 0 }, preparedUnpublished: null, unknownAttempts: 0, unfundedV1ByProgram: {}, unfundedV2ByProgram: {}, excludedNonMainnet: { testnetOrOther: 0, unknownChain: 0 }, heldHistorical: 0,
   autoApproval: { enabled: true, suspended: false, programs: [] }, vaultV2Credited: 0, ...o });
 const row = (o: Partial<ApprovalAccountRow>): ApprovalAccountRow => ({ userId: 'u', wallet: '0xa', fundedPoints: 0, authoritative: 0, alreadySettledPoints: 0, pendingReview: 0, classification: 'MATCH', openProposal: false, ...o });
 
@@ -47,7 +47,7 @@ describe('payout readiness', () => {
     expect(payoutReadiness(chain(), db({ confirmedUnlinked: { count: 3, flow: 30 }, preparedUnpublished: { epochId: 5, flow: 30, wallets: 3 } }), NOW).blocker.code).toBe('BATCH_AWAITING_PUBLISHER');
   });
   it('unfunded points need funding verification, never a payout', () => {
-    const r = payoutReadiness(chain(), db({ unfundedByProgram: { CORE_SWAP: 9003 } }), NOW);
+    const r = payoutReadiness(chain(), db({ unfundedV2ByProgram: { CORE_SWAP: 9003 } }), NOW);
     expect(r.blocker.code).toBe('FUNDING_NOT_VERIFIED');
     expect(r.stages.find(s => s.id === 'funded')?.flow).toBe(0);
   });
@@ -72,5 +72,34 @@ describe('approval queue subsets', () => {
   it('already allocated points and open proposals are never double-paid', () => {
     expect(buildApprovalQueue([row({ fundedPoints: 100, authoritative: 100, alreadySettledPoints: 100, reviewIndependent: true })]).excluded[0].reason).toBe('NOTHING_AVAILABLE');
     expect(buildApprovalQueue([row({ fundedPoints: 100, authoritative: 100, openProposal: true })]).excluded[0].reason).toBe('ALREADY_PROPOSED');
+  });
+});
+
+describe('unfunded chain and destination classification', () => {
+  const r = (id: string, chain_id: number | null, points: number, reason: string | null = 'SWAP') => ({ id, program_id: 'CORE_SWAP', points, chain_id, reason });
+  it('only chain 677 counts; 968, 56 and 6770 are excluded; null only for approved signup reasons', () => {
+    const c = classifyUnfunded([r('a', 677, 1), r('b', 968, 10), r('c', 56, 100), r('d', 6770, 1000), r('e', null, 5), { ...r('f', null, 7, 'SIGNUP_BONUS_REFEREE'), program_id: 'SIGNUP_BONUS' }], new Set());
+    expect(c.v1).toEqual({ CORE_SWAP: 1, SIGNUP_BONUS: 7 });
+    expect(c.excluded).toEqual({ testnetOrOther: 1110, unknownChain: 5 });
+  });
+  it('Vault V2-destined awards are separate and never V1 payable', () => {
+    const c = classifyUnfunded([r('v', 677, 9003), r('w', 677, 4)], new Set(['v']));
+    expect(c.v2).toEqual({ CORE_SWAP: 9003 });
+    expect(c.v1).toEqual({ CORE_SWAP: 4 });
+  });
+  it('wei conversion is exact; fractional or malformed is null (UNKNOWN)', () => {
+    expect(weiToWholeFlow('1090000000000000000000')).toBe(1090);
+    expect(weiToWholeFlow('1090000000000000000001')).toBeNull();
+    expect(weiToWholeFlow('1.5e21')).toBeNull();
+    expect(weiToWholeFlow(null)).toBeNull();
+  });
+});
+
+describe('aggregate pagination', () => {
+  it('reads past the 1000-row default and returns null instead of a partial total on error', async () => {
+    const { pageAll } = await import('./payoutReadiness.server');
+    const rows = Array.from({ length: 2500 }, (_, i) => i);
+    expect((await pageAll((f, t) => Promise.resolve({ data: rows.slice(f, t + 1), error: null })))?.length).toBe(2500);
+    expect(await pageAll((f) => Promise.resolve(f >= 1000 ? { data: null, error: new Error('x') } : { data: rows.slice(0, 1000), error: null }))).toBeNull();
   });
 });
