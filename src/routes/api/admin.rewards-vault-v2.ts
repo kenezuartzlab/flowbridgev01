@@ -21,7 +21,7 @@ export const Route = createFileRoute('/api/admin/rewards-vault-v2')({server:{han
     const {requireAdmin}=await import('@/lib/admin/adminGate.server');
     const {jsonResponse}=await import('@/lib/api-auth.server');
     const gate=await requireAdmin(request);if(!gate.ok)return gate.response;
-    try{const {vaultV2OpsStatus}=await import('@/lib/rewards/vaultV2.server');return jsonResponse(await vaultV2OpsStatus());}
+    try{const {vaultV2OpsStatus}=await import('@/lib/rewards/vaultV2.server');return jsonResponse({...(await vaultV2OpsStatus()),viewerRole:gate.admin.role});}
     catch{return jsonResponse({error:'Vault V2 status unavailable. No financial action was performed.'},503);}
   },
   POST:async({request})=>{
