@@ -8,8 +8,9 @@ import type { RewardSolvencyReport } from '@/lib/rewards/rewardSolvency.server';
 import type { RenewalProposal } from '@/lib/rewards/scheduleRenewal';
 import { PublishBatchPanel } from './PublishBatchPanel';
 import { payoutStatus } from '@/lib/ops/payoutStatus';
+import type { Readiness } from '@/lib/ops/payoutReadiness';
 
-type Data={report:RewardSolvencyReport;viewer:{role:string}};
+type Data={report:RewardSolvencyReport;readiness?:Readiness;viewer:{role:string}};
 const date=(sec:number)=>new Date(sec*1000).toISOString().slice(0,16).replace('T',' ')+' UTC';
 export function PayoutOperations({wallet}:{wallet?:string}){
  const [proposal,setProposal]=useState<{proposal:RenewalProposal;record:{id:string;fingerprint:string}}|null>(null);
@@ -30,9 +31,10 @@ export function PayoutOperations({wallet}:{wallet?:string}){
  const expired=!!p?.needed;
  const evidenceBlocked=s.checks.some(c=>c.id==='REWARD_PROVENANCE'&&!c.pass);
  // Release acceptance is not granted by payout eligibility or an older exception.
- const states=payoutStatus({securityAccepted:false,evidenceBlocked,qualifiedFlow:r.draftAllocation.totalPoints,scheduleNeedsRenewal:expired,readyForReview:s.status==='READY_FOR_PUBLISHER_REVIEW',confirmed:false});
+ const states=payoutStatus({securityAccepted:null,evidenceBlocked,qualifiedFlow:r.draftAllocation.totalPoints,scheduleNeedsRenewal:expired,readyForReview:s.status==='READY_FOR_PUBLISHER_REVIEW',confirmed:false});
  return <section className="space-y-5">
-  <header className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-4"><div><h2 className="text-xl font-bold">Payout Operations</h2><p className="text-sm text-muted">BOT Mainnet · Manual signing · Automatic funding OFF</p></div><Button variant="outline" size="sm" disabled={q.isFetching||busy} onClick={()=>q.refetch()}><RefreshCw/>Re-check</Button></header>
+  <header className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-4"><div><h2 className="text-xl font-bold">Payout Operations</h2><p className="text-sm text-muted">BOT Mainnet · Manual signing · {q.data.readiness?.automation ?? 'Automatic approval UNKNOWN'}</p></div><Button variant="outline" size="sm" disabled={q.isFetching||busy} onClick={()=>q.refetch()}><RefreshCw/>Re-check</Button></header>
+  <ReadinessPanel r={q.data.readiness}/>
   <dl className="grid gap-4 sm:grid-cols-3">
    <Metric label="Funded eligible payout" value={`${r.draftAllocation.totalPoints.toLocaleString()} FLOW`}/>
    <Metric label="Qualified wallets" value={String(r.draftAllocation.leaves)}/>
@@ -44,7 +46,7 @@ export function PayoutOperations({wallet}:{wallet?:string}){
    <Metric label="Batch eligibility" value={states.batch}/>
    <Metric label="Claim schedule" value={states.schedule}/>
   </dl>
-  <p className="text-sm text-warning">V36.11 security acceptance is pending. This does not approve or invalidate reward evidence.</p>
+  <p className="text-sm text-muted">Software release acceptance is tracked separately and does not gate reward payouts.</p>
   <div className="space-y-2 border-y border-hairline py-4 text-sm">
    <p><ShieldCheck className="mr-2 inline h-4 w-4 text-primary"/>Stored round #{s.epochId??'—'} · {s.storedAllocation?.wallets ?? s.leaves} wallet(s) · {(s.storedAllocation?.totalFlow ?? s.totalFlow).toLocaleString()} FLOW · unchanged allocation, not approval</p>
    <p className="text-muted">{s.claimStartIso?`${s.claimStartIso.slice(0,16)} → ${s.claimEndIso?.slice(0,16)} UTC`:'Claim schedule unavailable'}</p>
@@ -72,3 +74,11 @@ export function PayoutOperations({wallet}:{wallet?:string}){
  </section>;
 }
 function Metric({label,value}:{label:string;value:string}){return <div className="min-w-0"><dt className="text-xs text-muted">{label}</dt><dd className="mt-1 break-words text-base font-bold">{value}</dd></div>;}
+function ReadinessPanel({r}:{r?:Readiness}){
+ if(!r)return <p className="text-sm text-muted">Payout readiness UNKNOWN.</p>;
+ const fmt=(n:number|null)=>n==null?'UNKNOWN':`${n.toLocaleString()} FLOW`;
+ return <div className="space-y-3 border-b border-hairline pb-4" aria-label="Payout readiness">
+  <div role={r.blocker.code==='NONE'?undefined:'status'} className="space-y-1"><p className="text-xs text-muted">Current blocker · {r.blocker.code.replaceAll('_',' ')}</p><p className="text-sm">{r.blocker.message}</p><p className="text-sm font-bold">Next: {r.nextAction.label} <span className="font-normal text-muted">· {r.nextAction.who}</span></p></div>
+  <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">{r.stages.map(s=><div key={s.id} className="min-w-0"><dt className="text-xs text-muted">{s.label}</dt><dd className="font-bold break-words">{s.id==='recovery'?(s.note??'UNKNOWN'):fmt(s.flow)}</dd>{s.note&&s.id!=='recovery'&&<dd className="text-xs text-muted break-words">{s.note}</dd>}</div>)}</dl>
+ </div>;
+}

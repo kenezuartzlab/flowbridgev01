@@ -45,7 +45,8 @@ export async function loadQueueState(ignoreApprovalId?: string | Set<string>, op
   const routineInputs = inputs.map(r => {
     const by = rows.find(x => x.userId === r.userId)?.routineFundedByProgram ?? {};
     const total = Object.values(by).reduce((s, n) => s + n, 0);
-    return { ...r, fundedPoints: total, authoritative: total, fundedByProgram: by };
+    // Routine subset is built only from verified funded rows, so held rows cannot veto or join it.
+    return { ...r, fundedPoints: total, authoritative: total, fundedByProgram: by, reviewIndependent: true };
   });
   return { report, queue: buildApprovalQueue(inputs), routineQueue: buildApprovalQueue(routineInputs) };
 }

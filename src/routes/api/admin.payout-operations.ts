@@ -6,9 +6,15 @@ export const Route=createFileRoute('/api/admin/payout-operations')({server:{hand
   const {requireAdmin}=await import('@/lib/admin/adminGate.server');
   const gate=await requireAdmin(request); if(!gate.ok)return gate.response;
   try {
-   const {buildRewardSolvencyReport}=await import('@/lib/rewards/rewardSolvency.server');
-   const report=await buildRewardSolvencyReport();
-   return Response.json({report,viewer:{role:gate.admin.role}}, {headers:{'Cache-Control':'no-store'}});
+   const {loadQueueState}=await import('@/lib/rewards/approvalQueue.server');
+   const {report,routineQueue}=await loadQueueState(undefined,{persistBatch:false});
+   // Read-only aggregates; any failed read shows UNKNOWN instead of a number.
+   const rd=await import('@/lib/ops/payoutReadiness.server');
+   const {payoutReadiness}=await import('@/lib/ops/payoutReadiness');
+   const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+   const [chain,dbAgg]=await Promise.all([rd.readReadinessChain(),rd.readReadinessDb(supabaseAdmin,{fundedUnallocated:routineQueue.candidates.reduce((s,c)=>s+c.availablePoints,0),fundedUnallocatedWallets:routineQueue.candidates.length,heldHistorical:report.reconciliation.nonclaimableHistoricalTotal})]);
+   const readiness=payoutReadiness(chain,dbAgg,Math.floor(Date.now()/1000));
+   return Response.json({report,readiness,viewer:{role:gate.admin.role}}, {headers:{'Cache-Control':'no-store'}});
   }catch{return Response.json({error:'Payout checks unavailable. Re-check; signing stays disabled.'},{status:503});}
  },
  POST:async({request})=>{

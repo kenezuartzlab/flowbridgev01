@@ -21,8 +21,14 @@ export interface ApprovalAccountRow {
   authoritative: number;
   /** Points already allocated in published/stored payout rounds. */
   alreadySettledPoints: number;
-  /** Points held for review (blocks). */
+  /** Points held for review. Blocks the account unless reviewIndependent is set. */
   pendingReview: number;
+  /**
+   * True only when fundedPoints/fundedByProgram were computed exclusively from
+   * independently verified, funded rows (routine funded subset), so held rows
+   * cannot leak in. Held points stay excluded; they no longer veto that subset.
+   */
+  reviewIndependent?: boolean;
   /** Reconciliation classification; only MATCH / EXPLAINED_DIFFERENCE pass. */
   classification: string;
   /** An open proposal already exists for this account. */
@@ -102,7 +108,7 @@ export function buildApprovalQueue(rows: ApprovalAccountRow[]): {
     if (!r.wallet) { ex("NO_WALLET"); continue; }
     if (r.openProposal) { ex("ALREADY_PROPOSED"); continue; }
     if (!OK_CLASS.has(r.classification)) { ex("NOT_RECONCILED"); continue; }
-    if (floor(r.pendingReview) > 0) { ex("UNDER_REVIEW"); continue; }
+    if (floor(r.pendingReview) > 0 && !r.reviewIndependent) { ex("UNDER_REVIEW"); continue; }
     if (available < MIN_OPS_CLAIM_FLOW) { ex("NOTHING_AVAILABLE"); continue; }
     candidates.push({
       userId: r.userId, wallet: r.wallet.toLowerCase(), availablePoints: available,
