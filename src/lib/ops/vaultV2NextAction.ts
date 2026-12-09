@@ -72,7 +72,7 @@ export function vaultNextAction(i: {
   const blocking = i.pipeline.filter(g => g.stage !== 'ALREADY_ALLOCATED' && g.stage !== 'NON_MAINNET_EXCLUDED').sort((a, b) => b.points - a.points)[0];
   if (!blocking) return { kind: 'NO_ELIGIBLE', title: 'No new awards to credit', detail: 'Every post-cutover Vault award is already credited or excluded. Nothing to prepare.', actor: 'NONE', canPrepare: false, viewerGate: null };
   const detail = blocking.stage === 'PROGRAM_FUNDING_NOT_VERIFIED'
-    ? `${blocking.rows} ${blocking.program_id} awards (${blocking.points.toLocaleString('en-US')} PTS) wait for program-specific funding verification by the Super Admin. Vault free balance is not program funding.`
+    ? `${blocking.rows} ${blocking.program_id} awards (${blocking.points.toLocaleString('en-US')} PTS) wait for program backing verification. Follow the Core Swap funding steps below. Vault free balance is not program funding.`
     : `${blocking.rows} ${blocking.program_id} awards (${blocking.points.toLocaleString('en-US')} PTS): ${STAGE_LABEL[blocking.stage]}.`;
   return { kind: 'NO_ELIGIBLE', title: 'No new funded, authorized post-cutover awards', detail, actor: blocking.stage === 'PROGRAM_FUNDING_NOT_VERIFIED' ? 'SUPER_ADMIN' : 'NONE', canPrepare: false, viewerGate: null };
 }

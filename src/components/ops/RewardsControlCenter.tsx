@@ -17,6 +17,7 @@ type State = {
   chain: null | { freeBalanceFlow: number; totalClaimedFlow: number; campaignBudgetFlow: number; epochCount: number; paused: boolean };
   budgets: { program_id: string; total_points: number; reserved_points: number; status: string; funding_verified?: boolean }[];
   fundingQueue: { programId: string; rows: number; points: number; accounts: number; unlabelled: number; accountBreakdown: number[] }[];
+  vaultLaneQueue?: { programId: string; rows: number; points: number }[];
   exclusions: Record<string, { rows: number; points: number }>;
   snapshots: Snapshot[];
   exceptions: { id: string; kind: string; severity: string; detail: string; corrective_action: string | null; status: string; created_at: string }[];
@@ -277,6 +278,7 @@ export function RewardsControlCenter({ wallet, onOpen }: { wallet: string | unde
 
       {section === "Funding Queue" && (
         <div className="space-y-2">
+          {(s.vaultLaneQueue ?? []).map((v) => <p key={v.programId} className="rounded-xl border border-hairline bg-card p-3 text-[12px] text-muted break-words">{v.programId}: {v.rows} post-cutover awards ({v.points.toLocaleString("en-US")} PTS) are paid through Vault V2 and are funded from the Vault V2 tab, not from this distributor queue.</p>)}
           {s.fundingQueue.length === 0 && <p className="rounded-xl border border-hairline bg-card p-3 text-[12px] text-muted">No verified unfunded Points.</p>}
           {s.fundingQueue.map((p) => (
             <div key={p.programId} className="rounded-xl border border-hairline bg-card p-3">

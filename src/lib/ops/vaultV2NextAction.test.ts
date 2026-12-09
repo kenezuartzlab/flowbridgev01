@@ -17,7 +17,7 @@ describe('Vault V2 next action', () => {
     const n = vaultNextAction({ ...base, batches: [credited], eligibleSourceCount: 0, pipeline });
     expect(n.kind).toBe('NO_ELIGIBLE');
     expect(n.canPrepare).toBe(false);
-    expect(n.detail).toContain('program-specific funding verification');
+    expect(n.detail).toContain('program backing verification');
     expect(n.detail).toContain('Vault free balance is not program funding');
   });
   it('funded candidate: super admin may prepare, operator may not', () => {

@@ -14,13 +14,15 @@ export interface QueueLedgerRow {
   policy_version: string | null; wallet_address: string | null; tx_hash: string | null;
   verified_activity_id: string | null; created_at: string; provenance_state?: string | null;
   canonicalMismatch?: boolean;
+  /** Immutable earning-time destination; 'VAULT_V2' awards are never funded from the V1 distributor lane. */
+  destination?: string | null;
 }
 
 export type ExclusionReason =
   | "REVIEWED_HISTORICAL_ACCOUNT" | "WALLET_MISMATCH" | "NO_BOUND_WALLET" | "NOT_MAINNET"
   | "PROVENANCE_REVIEW_REQUIRED" | "MISSING_EVIDENCE" | "POLICY_VERSION" | "DUPLICATE_EVIDENCE" | "PROGRAM_CONFLICT" | "NEEDS_MANUAL_REVIEW";
 
-export interface QueueItem { id: string; userId: string; points: number; programId: string; labelFromNull: boolean; createdAt: string }
+export interface QueueItem { id: string; userId: string; points: number; programId: string; labelFromNull: boolean; createdAt: string; destination: 'VAULT_V2' | 'LEGACY_V1' }
 export interface FundingQueue {
   eligible: Record<string, QueueItem[]>;
   excluded: { id: string; programId: string | null; points: number; reason: ExclusionReason }[];
@@ -60,7 +62,7 @@ export function buildFundingQueue(
     const bound = (boundWallets.get(r.user_id) ?? "").toLowerCase();
     if (!bound) { ex("NO_BOUND_WALLET"); continue; }
     if ((r.wallet_address ?? "").toLowerCase() !== bound) { ex("WALLET_MISMATCH"); continue; }
-    (out.eligible[program] ??= []).push({ id: r.id, userId: r.user_id, points: r.points, programId: program, labelFromNull: !r.program_id, createdAt: r.created_at });
+    (out.eligible[program] ??= []).push({ id: r.id, userId: r.user_id, points: r.points, programId: program, labelFromNull: !r.program_id, createdAt: r.created_at, destination: r.destination === 'VAULT_V2' ? 'VAULT_V2' : 'LEGACY_V1' });
   }
   return out;
 }

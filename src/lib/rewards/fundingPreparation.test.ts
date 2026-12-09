@@ -1,6 +1,6 @@
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 const m=vi.hoisted(()=>({rpc:vi.fn(),report:vi.fn(),state:vi.fn()}));
-vi.mock('@/integrations/supabase/client.server',()=>({supabaseAdmin:{rpc:m.rpc,from:()=>{const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:{program_id:'CORE_SWAP',total_points:10,status:'CONFIRMED'}})};return q;}}}));
+vi.mock('@/integrations/supabase/client.server',()=>({supabaseAdmin:{rpc:m.rpc,from:()=>{const q={select:()=>q,eq:()=>q,in:async()=>({data:[],error:null}),maybeSingle:async()=>({data:{program_id:'CORE_SWAP',total_points:10,status:'CONFIRMED',ledger_ids:['legacy-1']}})};return q;}}}));
 vi.mock('./settlement.server',()=>({readChainState:m.state}));
 vi.mock('./rewardSolvency.server',()=>({buildRewardSolvencyReport:m.report}));
 import {confirmFunding} from './controlCenter.server';

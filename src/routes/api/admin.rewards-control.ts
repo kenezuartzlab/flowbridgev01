@@ -27,7 +27,11 @@ export const Route = createFileRoute("/api/admin/rewards-control")({
           const m = await import("@/lib/rewards/controlCenter.server");
           let r: { ok: boolean } & Record<string, unknown>;
           switch (b.action) {
-            case "propose": r = await m.proposeFunding(gate.admin, String(b.programId ?? ""), typeof b.note === "string" ? b.note.slice(0, 500) : undefined); break;
+            case "propose": r = await m.proposeFunding(gate.admin, String(b.programId ?? ""), typeof b.note === "string" ? b.note.slice(0, 500) : undefined, b.lane === "VAULT_V2" ? "VAULT_V2" : "LEGACY_V1"); break;
+            case "backing-state": { const q = await import("@/lib/rewards/programBacking.server"); r = { ok: true, ...(await q.readBackingState(gate.admin)) }; break; }
+            case "backing-propose": { const q = await import("@/lib/rewards/programBacking.server"); r = await q.proposeBacking(gate.admin, String(b.programId ?? ""), typeof b.note === "string" ? b.note.slice(0, 500) : undefined); break; }
+            case "backing-approve": case "backing-reject": { const q = await import("@/lib/rewards/programBacking.server"); r = await q.decideBacking(gate.admin, id, b.action === "backing-approve" ? "APPROVED" : "REJECTED", String(b.hash ?? "")); break; }
+            case "backing-confirm": { const q = await import("@/lib/rewards/programBacking.server"); r = await q.confirmBacking(gate.admin, id, String(b.hash ?? "")); break; }
             case "approve": case "reject": r = await m.decideFunding(gate.admin, id, b.action); break;
             case "confirm": r = await m.confirmFunding(gate.admin, id, String(b.hash ?? "")); break;
             case "resolve-exception": r = await m.resolveException(gate.admin, id); break;

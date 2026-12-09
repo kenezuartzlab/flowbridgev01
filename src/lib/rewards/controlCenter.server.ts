@@ -8,22 +8,35 @@ import { approvalDecision, buildFundingQueue, capacityCheck, type QueueLedgerRow
 import { readChainState } from "./settlement.server";
 import { completeRewardRead } from './completeRewardRead';
 import { canonicalLedgerEvidence } from './canonicalLedgerEvidence';
+import { MAX_BACKING_AWARDS, type FundingLane } from './programBacking';
 
 const WEI = 10n ** 18n;
 async function db() { return (await import("@/integrations/supabase/client.server")).supabaseAdmin; }
 
-async function loadQueue() {
+/** Complete funding queue plus the per-award facts the Vault V2 backing workflow needs. SELECT-only. */
+export async function loadQueueDetailed() {
   const admin = await db();
-  const [ledger, profiles, activities] = await Promise.all([
-    completeRewardRead((f,t) => admin.from("flow_points_ledger").select("id,user_id,points,reason,chain_id,funding_state,reservation_id,program_id,policy_version,wallet_address,tx_hash,source_log_index,verified_activity_id,created_at,provenance_state").gt("points", 0).order('id').range(f,t)).then(data => ({ data, error: null })),
-    completeRewardRead((f,t) => admin.from("profiles").select("id,wallet_address").not("wallet_address", "is", null).order('id').range(f,t)).then(data => ({ data, error: null })),
+  const [ledger, profiles, activities, destinations, allocations, vault] = await Promise.all([
+    completeRewardRead((f,t) => admin.from("flow_points_ledger").select("id,user_id,points,reason,chain_id,funding_state,reservation_id,program_id,policy_version,wallet_address,tx_hash,source_log_index,verified_activity_id,created_at,provenance_state,verified_usd").gt("points", 0).order('id').range(f,t)),
+    completeRewardRead((f,t) => admin.from("profiles").select("id,wallet_address").not("wallet_address", "is", null).order('id').range(f,t)),
     completeRewardRead((f,t) => admin.from('verified_activities').select('activity_id,source_chain_id,source_tx_hash,source_log_index,user_wallet,kind,status,evidence_source,amount_raw').eq('source_chain_id',677).order('activity_id').range(f,t)),
+    completeRewardRead((f,t) => admin.from('reward_award_destinations').select('ledger_id,destination').order('ledger_id').range(f,t)),
+    completeRewardRead((f,t) => admin.from('reward_economic_award_allocations').select('ledger_id').order('ledger_id').range(f,t)),
+    admin.from('reward_vault_v2_config').select('cutover_at,cutover_accepted').maybeSingle(),
   ]);
-  if (ledger.error || profiles.error) throw new Error("ledger unavailable");
-  const wallets = new Map((profiles.data ?? []).map((p: any) => [p.id as string, p.wallet_address as string | null]));
+  if (vault.error) throw new Error("ledger unavailable");
+  const wallets = new Map(profiles.map((p) => [p.id as string, p.wallet_address as string | null]));
   const byActivity = new Map(activities.map(v => [v.activity_id,v]));
-  return buildFundingQueue((ledger.data ?? []).map(l => ({ ...l, canonicalMismatch: l.provenance_state === 'VERIFIED' && !canonicalLedgerEvidence(l, byActivity.get(l.verified_activity_id ?? '')) })) as QueueLedgerRow[], wallets);
+  const destination = new Map(destinations.map(d => [d.ledger_id, d.destination]));
+  const allocated = new Set(allocations.map(a => a.ledger_id));
+  const rows = ledger.map(l => ({ ...l, destination: destination.get(l.id) ?? null, canonicalMismatch: l.provenance_state === 'VERIFIED' && !canonicalLedgerEvidence(l, byActivity.get(l.verified_activity_id ?? '')) }));
+  return {
+    queue: buildFundingQueue(rows as QueueLedgerRow[], wallets),
+    rows: new Map(rows.map(r => [r.id, { ...r, verified_usd: r.verified_usd === null ? null : Number(r.verified_usd), allocated: allocated.has(r.id), walletBound: !!r.wallet_address && (wallets.get(r.user_id) ?? '').toLowerCase() === r.wallet_address.toLowerCase() }])),
+    cutoverAt: vault.data?.cutover_accepted ? vault.data.cutover_at : null,
+  };
 }
+async function loadQueue() { return (await loadQueueDetailed()).queue; }
 
 function capacityError(programId: string, checks: unknown): string {
   const failed = Array.isArray(checks) ? (checks as { id?: string; detail?: string; pass?: boolean }[]).filter((c) => c.pass === false).map((c) => `${(c.id ?? "check").replaceAll("_", " ").toLowerCase()}: ${c.detail ?? "failed"}`) : [];
@@ -32,6 +45,8 @@ function capacityError(programId: string, checks: unknown): string {
 
 async function capacity(programId: string, need: number) {
   const admin = await db();
+  // A program verified only through Vault V2 backing must not unlock funding from the V1 distributor.
+  const vaultOnly = await (await import('./programBacking.server')).verifiedOnlyForVault(programId);
   const [{ data: budgets }, chain] = await Promise.all([
     admin.from("reward_budgets").select("program_id,total_points,reserved_points,status,funding_verified"),
     readChainState(),
@@ -42,7 +57,7 @@ async function capacity(programId: string, need: number) {
   const free = chain ? Number((chain.balanceWei - chain.totalReservedWei) / WEI) : null;
   return capacityCheck({
     need,
-    programRemaining: b && b.status === "ACTIVE" && b.funding_verified ? Number(b.total_points) - Number(b.reserved_points) : 0,
+    programRemaining: b && b.status === "ACTIVE" && b.funding_verified && !vaultOnly ? Number(b.total_points) - Number(b.reserved_points) : 0,
     freeBackingFlow: free,
     outstandingReservedPoints: Math.max(0, reservedAll - claimed),
   });
@@ -64,7 +79,8 @@ export async function readControlCenter(actor?: AdminContext) {
   ]);
   const exclusions: Record<string, { rows: number; points: number }> = {};
   for (const e of queue.excluded) { const k = e.reason; exclusions[k] ??= { rows: 0, points: 0 }; exclusions[k].rows++; exclusions[k].points += e.points; }
-  const programs = Object.entries(queue.eligible).map(([programId, items]) => ({
+  const vaultLaneQueue = Object.entries(queue.eligible).map(([programId, all]) => { const v = all.filter(i => i.destination === 'VAULT_V2'); return { programId, rows: v.length, points: v.reduce((s, i) => s + i.points, 0) }; }).filter(v => v.rows > 0);
+  const programs = Object.entries(queue.eligible).map(([programId, all]) => [programId, all.filter(i => i.destination !== 'VAULT_V2')] as const).filter(([, items]) => items.length > 0).map(([programId, items]) => ({
     programId, rows: items.length, points: items.reduce((s, i) => s + i.points, 0),
     accounts: new Set(items.map((i) => i.userId)).size, unlabelled: items.filter((i) => i.labelFromNull).length,
     // Accounts are anonymised: index + per-account points only.
@@ -83,7 +99,7 @@ export async function readControlCenter(actor?: AdminContext) {
   const reserved = (budgets.data ?? []).reduce((s,b)=>s+Number(b.reserved_points),0);
   const free = chain ? Number((chain.balanceWei-chain.totalReservedWei)/WEI)-Math.max(0,reserved-Number(chain.totalClaimedWei/WEI)) : null;
   return {
-    fundingOverview: { verifiedQualifyingPoints: programs.reduce((s,p)=>s+p.points,0), walletCount:new Set(Object.values(queue.eligible).flat().map(i=>i.userId)).size, fundingAmount:programs.reduce((s,p)=>s+p.points,0), availableBackingFlow:free, availableBudget:(budgets.data ?? []).filter(b=>b.status==='ACTIVE' && b.funding_verified).reduce((s,b)=>s+Number(b.total_points)-Number(b.reserved_points),0), exceptionCount:evidence.assessed.filter(x=>x.assessment.status==='NEEDS_EXCEPTION_REVIEW').length, alreadyFundedPoints:reserved, settledFlow:chain ? Number(chain.totalClaimedWei/WEI):null },
+    fundingOverview: { verifiedQualifyingPoints: programs.reduce((s,p)=>s+p.points,0), walletCount:new Set(Object.values(queue.eligible).flat().filter(i=>i.destination!=='VAULT_V2').map(i=>i.userId)).size, fundingAmount:programs.reduce((s,p)=>s+p.points,0), availableBackingFlow:free, availableBudget:(budgets.data ?? []).filter(b=>b.status==='ACTIVE' && b.funding_verified).reduce((s,b)=>s+Number(b.total_points)-Number(b.reserved_points),0), exceptionCount:evidence.assessed.filter(x=>x.assessment.status==='NEEDS_EXCEPTION_REVIEW').length, alreadyFundedPoints:reserved, settledFlow:chain ? Number(chain.totalClaimedWei/WEI):null },
     evidenceAssessment:evidence.summary, round3:evidence.round3,
     chain: chain ? {
       freeBalanceFlow: Number((chain.balanceWei - chain.totalReservedWei) / WEI), totalClaimedFlow: Number(chain.totalClaimedWei / WEI),
@@ -91,6 +107,7 @@ export async function readControlCenter(actor?: AdminContext) {
     } : null,
     budgets: budgets.data ?? [],
     fundingQueue: programs,
+    vaultLaneQueue,
     exclusions,
     snapshots: (snaps.data ?? []).map((s: any) => ({ ...s, canApprove:!!actor && approvalDecision(s,actor).ok, proposed_by: undefined })),
     exceptions: currentExceptions,
@@ -99,21 +116,29 @@ export async function readControlCenter(actor?: AdminContext) {
   };
 }
 
-export async function proposeFunding(a: AdminContext, programId: string, note?: string) {
+export async function proposeFunding(a: AdminContext, programId: string, note?: string, lane: FundingLane = 'LEGACY_V1') {
   const queue = await loadQueue();
-  const items = queue.eligible[programId] ?? [];
+  let items = (queue.eligible[programId] ?? []).filter((i) => i.destination === lane);
+  const backing = lane === 'VAULT_V2' ? await import('./programBacking.server') : null;
+  if (backing) {
+    // Only awards pinned by a confirmed backing may enter a Vault V2 funding snapshot.
+    const pinned = await backing.confirmedBackingIds(programId);
+    if (pinned === null) return { ok: false as const, error: "The program backing workflow is not released yet." };
+    items = items.filter((i) => pinned.has(i.id)).slice(0, MAX_BACKING_AWARDS);
+    if (!items.length) return { ok: false as const, error: "No verified awards are covered by a confirmed program backing. Verify the program backing first." };
+  }
   if (!items.length) return { ok: false as const, error: "Nothing fundable in this program." };
   const need = items.reduce((s, i) => s + i.points, 0);
-  const cap = await capacity(programId, need);
+  const cap = backing ? await backing.vaultLaneCapacity(programId, need, true) : await capacity(programId, need);
   if (!cap.ok) return { ok: false as const, error: capacityError(programId, cap.checks), checks: cap.checks };
   const admin = await db();
   const { data, error } = await admin.rpc("create_reward_funding_snapshot" as never, {
     p_program: programId, p_ids: items.map((i) => i.id), p_actor: a.userId, p_email: a.email,
-    p_evidence: { checks: cap.checks, labelledFromNull: items.filter((i) => i.labelFromNull).map((i) => i.id), builtAt: new Date().toISOString() },
+    p_evidence: { lane, checks: cap.checks, labelledFromNull: items.filter((i) => i.labelFromNull).map((i) => i.id), builtAt: new Date().toISOString() },
     p_note: note ?? null,
   } as never);
   if (error) return { ok: false as const, error: /duplicate|unique/i.test(error.message) ? "An open snapshot for these exact records already exists." : "Snapshot could not be created." };
-  return { ok: true as const, id: data as unknown as string, points: need, rows: items.length };
+  return { ok: true as const, id: data as unknown as string, points: need, rows: items.length, lane };
 }
 
 export async function decideFunding(a: AdminContext, id: string, decision: "approve" | "reject") {
@@ -129,11 +154,38 @@ export async function decideFunding(a: AdminContext, id: string, decision: "appr
   return { ok: true as const, status };
 }
 
+/** Lane of a stored snapshot from immutable earning-time destinations; mixed snapshots are never confirmable. */
+async function snapshotLane(ids: string[]): Promise<FundingLane | 'MIXED'> {
+  const admin = await db();
+  let vault = 0;
+  for (let i = 0; i < ids.length; i += 200) {
+    const r = await admin.from('reward_award_destinations').select('ledger_id').eq('destination', 'VAULT_V2').in('ledger_id', ids.slice(i, i + 200));
+    if (r.error || !r.data) throw new Error('destinations unavailable');
+    vault += r.data.length;
+  }
+  return vault === 0 ? 'LEGACY_V1' : vault === ids.length ? 'VAULT_V2' : 'MIXED';
+}
+
 export async function confirmFunding(a: AdminContext, id: string, expectedHash: string) {
   if (a.role !== "super_admin") return { ok: false as const, error: "Only a super admin can confirm funding." };
   const admin = await db();
-  const { data: s } = await admin.from("reward_funding_snapshots").select("program_id,total_points,status").eq("id", id).maybeSingle();
+  const { data: s } = await admin.from("reward_funding_snapshots").select("program_id,total_points,status,ledger_ids").eq("id", id).maybeSingle();
   if (!s) return { ok: false as const, error: "Snapshot not found." };
+  const lane = await snapshotLane(s.ledger_ids as string[]);
+  if (lane === 'MIXED') return { ok: false as const, error: "Snapshot mixes Vault V2 and legacy awards; reject it and propose each lane separately." };
+  if (lane === 'VAULT_V2') {
+    const backing = await import('./programBacking.server');
+    if (s.status === "APPROVED") {
+      const cap = await backing.vaultLaneCapacity(s.program_id, Number(s.total_points), true);
+      if (!cap.ok) return { ok: false as const, error: "Vault V2 backing changed; funding blocked.", checks: cap.checks };
+    }
+    const live = await backing.liveVaultEvidence();
+    if (!live) return { ok: false as const, error: "Live Vault V2 state is unreadable. Nothing was changed; retry." };
+    const r = await admin.rpc("confirm_vault_v2_funding_snapshot" as never, { p_snapshot: id, p_actor: a.userId, p_email: a.email, p_role: a.role, p_expected_hash: expectedHash, p_chain: live.evidence } as never);
+    if (r.error) return { ok: false as const, error: backing.notReleased(r.error) ? "The program backing workflow is not released yet." : r.error.message.replace(/^.*?:\s*/, "") };
+    // Vault V2 lane never prepares or touches a V1 distributor batch.
+    return { ok: true as const, ...(r.data as object), lane, next: 'PREPARE_VAULT_V2_BATCH' as const, distribution: undefined };
+  }
   if (s.status === "APPROVED") {
     const cap = await capacity(s.program_id, Number(s.total_points));
     if (!cap.ok) return { ok: false as const, error: "Capacity changed; funding blocked.", checks: cap.checks };
