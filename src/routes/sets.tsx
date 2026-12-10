@@ -64,6 +64,7 @@ import { IdentityControl } from '@/components/admin/IdentityControl';
 import { PromotionOptionsEditor } from '@/components/admin/PromotionOptionsEditor';
 import { PromotionRevisions } from '@/components/admin/PromotionRevisions';
 import { getDisabledFeatureMessage } from '@/lib/config/featureMessages';
+import { DISABLED_ACTION_LABEL_MAX, DISABLED_ACTION_URL_MAX, DISABLED_FEATURE_KEYS, normalizeDisabledRedirect, type DisabledFeatureAction, type DisabledFeatureKey } from "@/lib/config/disabledAction";
 
 const SECTIONS = [
   "tokens",
@@ -950,14 +951,59 @@ function SettingsPanel({ wallet, tab }: { wallet: string; tab: Exclude<Tab, "tok
     }
 
     const disabledPreview = getDisabledFeatureMessage("Swap", cfg.flags);
-    const flag = (k: keyof AppConfig["flags"], label: string, hint?: string) => (
-      <Toggle
-        label={label}
-        hint={hint}
-        value={cfg.flags[k] as boolean}
-        onChange={(v) => setCfg({ ...cfg, flags: { ...cfg.flags, [k]: v } })}
-      />
-    );
+    const setAction = (k: DisabledFeatureKey, patch: Partial<DisabledFeatureAction>) => {
+      const current = cfg.flags.disabledActions[k] ?? { label: "", url: "" };
+      setCfg({ ...cfg, flags: { ...cfg.flags, disabledActions: { ...cfg.flags.disabledActions, [k]: { ...current, ...patch } } } });
+    };
+    const flag = (k: Exclude<keyof AppConfig["flags"], "disabledActions">, label: string, hint?: string) => {
+      const actionKey = (DISABLED_FEATURE_KEYS as readonly string[]).includes(k) ? (k as DisabledFeatureKey) : null;
+      const action = actionKey ? cfg.flags.disabledActions[actionKey] : undefined;
+      const url = action?.url.trim() ?? "";
+      const urlInvalid = url !== "" && normalizeDisabledRedirect(url) === "";
+      return (
+        <div className="space-y-2">
+          <Toggle
+            label={label}
+            hint={hint}
+            value={cfg.flags[k] as boolean}
+            onChange={(v) => setCfg({ ...cfg, flags: { ...cfg.flags, [k]: v } })}
+          />
+          {actionKey && cfg.flags[k] === false && (
+            <div className="grid gap-2 rounded-xl border border-hairline bg-card/60 p-3 sm:grid-cols-2">
+              <div className="min-w-0 space-y-1">
+                <label htmlFor={`disabled-action-label-${actionKey}`} className={labelCls}>Button label (optional)</label>
+                <input
+                  id={`disabled-action-label-${actionKey}`}
+                  value={action?.label ?? ""}
+                  maxLength={DISABLED_ACTION_LABEL_MAX}
+                  placeholder="Continue"
+                  onChange={(e) => setAction(actionKey, { label: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <label htmlFor={`disabled-action-url-${actionKey}`} className={labelCls}>Send visitors to (optional)</label>
+                <input
+                  id={`disabled-action-url-${actionKey}`}
+                  value={action?.url ?? ""}
+                  maxLength={DISABLED_ACTION_URL_MAX}
+                  inputMode="url"
+                  placeholder="/earn or https://…"
+                  aria-invalid={urlInvalid}
+                  onChange={(e) => setAction(actionKey, { url: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              <p className={`text-[11px] sm:col-span-2 ${urlInvalid ? "text-danger" : "text-muted"}`}>
+                {urlInvalid
+                  ? "Use a page in this app such as /earn, or a full https:// address."
+                  : "Adds a button to the notice while this is off. Leave the address empty for no button."}
+              </p>
+            </div>
+          )}
+        </div>
+      );
+    };
     return (
       <>
         {flag("showBanners", "Show hero banners")}

@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { promotionBannersSchema as advancedBannersSchema, safePromotionImage } from '@/lib/banners/promotionPolicy';
+import { DISABLED_ACTION_LABEL_MAX, DISABLED_ACTION_URL_MAX, DISABLED_FEATURE_KEYS, normalizeDisabledRedirect } from "@/lib/config/disabledAction";
 
 const feesSchema = z.object({
   defaultSlippagePct: z.number().min(0.01).max(50),
@@ -30,6 +31,12 @@ const rewardsSchema = z.object({
 });
 
 
+const disabledActionSchema = z.object({
+  label: z.string().trim().max(DISABLED_ACTION_LABEL_MAX),
+  // Only an in-app path or a full https address may be saved as a redirect.
+  url: z.string().trim().max(DISABLED_ACTION_URL_MAX).refine((v) => v === "" || normalizeDisabledRedirect(v) !== "", "Use an in-app path such as /earn or a full https:// address"),
+});
+
 const flagsSchema = z.object({
   showBanners: z.boolean(),
   maintenanceNotice: z.string().trim().max(300),
@@ -42,6 +49,7 @@ const flagsSchema = z.object({
   bridgeEnabled: z.boolean().optional(),
   disabledMessageStyle: z.enum(["maintenance", "updating", "unavailable", "friendly"]).optional(),
   disabledMessageCustom: z.string().trim().max(300).optional(),
+  disabledActions: z.object(Object.fromEntries(DISABLED_FEATURE_KEYS.map((key) => [key, disabledActionSchema.optional()]))).strict().optional(),
 });
 
 const socialSchema = z.object({

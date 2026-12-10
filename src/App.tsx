@@ -3020,7 +3020,7 @@ export default function App() {
 
           {((activeTab === 'BRIDGE' && !appConfig.flags.bridgeEnabled) ||
             (activeTab !== 'BRIDGE' && !appConfig.flags.swapEnabled)) ? (
-            <FeatureUnavailable feature={activeTab === 'BRIDGE' ? 'Bridge' : activeTab === 'CA/BOT' ? 'CA/BOT Swap' : 'Swap'} />
+            <FeatureUnavailable flag={activeTab === 'BRIDGE' ? 'bridgeEnabled' : 'swapEnabled'} feature={activeTab === 'BRIDGE' ? 'Bridge' : activeTab === 'CA/BOT' ? 'CA/BOT Swap' : 'Swap'} />
           ) : (
           <>
           {/* Connected Network Warning / Auto-Switcher card */}

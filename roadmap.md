@@ -326,3 +326,8 @@ Preserved: Round #3 published history and claimed allocation; restricted/unfunde
 - [x] Verify exact screenshot inputs, failure/success mocks, 390/1280 browser checks, 3,819 full regressions and release holds.
 - [ ] Real authorized paper creation — blocked by a legitimately connected bound-wallet actor; owner session alone returns 403 and no role/header/provider bypass was used.
 - [ ] Production publication — blocked unless existing isolated-release and human-security conditions pass.
+
+## Disabled-feature button and Ethereum bridge tracking — 2026-12-11
+- [x] Optional custom button label and page/site destination per disabled feature (button on the notice, validated in-app path or https)
+- [x] Ethereum delivery tracking uses backup log providers so completed BOT → Ethereum bridges confirm
+- [ ] Ops click-through of the new fields with a bound-wallet session (cannot be done from the test browser)

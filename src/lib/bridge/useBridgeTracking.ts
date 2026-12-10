@@ -11,8 +11,13 @@ const LOG_RPCS: Record<number, string[]> = {
   677: ['https://rpc.botchain.ai'], 968: ['https://rpc.bohr.life'],
   56: ['https://bsc-rpc.publicnode.com'], // BNB Testnet publicnode silently returns empty log sets, so it must not be used here.
   97: ['https://bnb-testnet.api.onfinality.io/public'],
-  1: ['https://ethereum-rpc.publicnode.com'],
+  // publicnode intermittently answers Ethereum eth_getLogs with 403 "Archive requests require a personal token";
+  // a single endpoint stranded completed BOT -> Ethereum transfers. Fallbacks answer the same read-only queries.
+  1: ['https://ethereum-rpc.publicnode.com', 'https://rpc.mevblocker.io', 'https://eth.drpc.org'],
 };
+export { LOG_RPCS as DELIVERY_LOG_RPCS };
+/** Start blocks are deterministic per source tx, so the panel and the tracker modal share one lookup. */
+const searchStartCache = new Map<string, bigint>();
 const logClient = (chainId: number) => createPublicClient({ transport: fallback(LOG_RPCS[chainId].map(u => http(u, { timeout: 15000 }))) }) as PublicClient;
 const CHUNK: Record<number, bigint> = { 677: 10000n, 968: 10000n, 56: 5000n, 97: 5000n, 1: 1000n };
 const MAX_CHUNKS_PER_POLL = 3;
@@ -88,7 +93,9 @@ export function useBridgeTracking({ active, txHash, direction, isMainnet, wallet
         commit(base);
         const destLatest = await dest.getBlockNumber();
         if (searchStart == null) {
-          searchStart = await deliveryStartBlock(destLatest, block.timestamp, async n => (await dest.getBlock({ blockNumber: n })).timestamp);
+          const startKey = `${route.destination.chainId}:${txHash.toLowerCase()}`;
+          searchStart = searchStartCache.get(startKey) ?? await deliveryStartBlock(destLatest, block.timestamp, async n => (await dest.getBlock({ blockNumber: n })).timestamp);
+          searchStartCache.set(startKey, searchStart);
         }
         const chunk = CHUNK[route.destination.chainId];
         if (!chunk) throw new Error('Unsupported destination log range');

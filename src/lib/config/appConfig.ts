@@ -6,6 +6,7 @@ import { useEffect, useSyncExternalStore, type CSSProperties } from "react";
 import { setLogoOverrides } from "@/lib/tokenLogos";
 import { DEFAULT_ANNOUNCEMENT } from './announcement';
 import { promotionSchema, dockedAdSchema, type DockedAdSettings, type PromotionOptions } from '@/lib/banners/promotionPolicy';
+import { normalizeDisabledActions, type DisabledFeatureActions } from "./disabledAction";
 
 export interface FeeSettings {
   defaultSlippagePct: number;
@@ -70,6 +71,8 @@ export interface FlagSettings {
   /** Shared visitor guidance shown when a public feature is switched off. */
   disabledMessageStyle: DisabledMessageStyle;
   disabledMessageCustom: string;
+  /** Optional per-feature button (custom label + in-app path or https site) on the disabled notice. */
+  disabledActions: DisabledFeatureActions;
 }
 
 /** Public brand/social links surfaced in the footer, tasks and partner pages. */
@@ -545,6 +548,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     bridgeEnabled: true,
     disabledMessageStyle: "maintenance",
     disabledMessageCustom: "",
+    disabledActions: {},
   },
   social: {
     x: "https://x.com/flowbridgeweb3",
@@ -918,6 +922,7 @@ export function mergeAppConfig(partial: any): AppConfig {
           : d.flags.disabledMessageStyle;
       })(),
       disabledMessageCustom: str(p.flags?.disabledMessageCustom).trim().slice(0, 300),
+      disabledActions: normalizeDisabledActions(p.flags?.disabledActions),
     },
     social: {
       x: str(p.social?.x, d.social.x),

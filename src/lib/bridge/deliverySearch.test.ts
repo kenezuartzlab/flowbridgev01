@@ -38,3 +38,10 @@ describe('BOT / BNB destination discovery recovery', () => {
     expect(deliveryPollCursor(1001n, 1000n, 950n, 200n)).toBe(950n);
   });
 });
+describe('destination log endpoints', () => {
+  it('never depends on a single Ethereum log endpoint', async () => {
+    const { DELIVERY_LOG_RPCS } = await import('./useBridgeTracking');
+    expect(new Set(DELIVERY_LOG_RPCS[1]).size).toBeGreaterThanOrEqual(2);
+    for (const url of DELIVERY_LOG_RPCS[1] ?? []) expect(url).toMatch(/^https:\/\//);
+  });
+});
