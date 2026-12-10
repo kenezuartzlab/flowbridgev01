@@ -7,6 +7,7 @@ import { ExternalSkillEvidence } from "@/components/assistant/ExternalSkillEvide
 import { FederatedInsightPanel } from "@/components/assistant/FederatedInsightPanel";
 import { DeliberationPanel } from "@/components/assistant/DeliberationPanel";
 import { ScenarioComparePanel } from "@/components/assistant/ScenarioComparePanel";
+import { FeatureGate } from "@/components/layout/FeatureAvailability";
 
 export const Route = createFileRoute("/assistant")({
   head: () => ({
@@ -28,8 +29,12 @@ export const Route = createFileRoute("/assistant")({
     ],
     links: [{ rel: "canonical", href: "https://flowbridge.space/assistant" }],
   }),
-  component: AssistantPage,
+  component: AssistantRoute,
 });
+
+function AssistantRoute() {
+  return <FeatureGate flag="showAssistant" feature="Flow AI"><AssistantPage /></FeatureGate>;
+}
 
 function AssistantPage() {
   const router = useRouter();

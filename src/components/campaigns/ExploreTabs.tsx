@@ -6,6 +6,7 @@
  * here so the three routes can never drift.
  */
 import { Link, useRouterState } from "@tanstack/react-router";
+import { useAppConfig } from "@/lib/config/appConfig";
 
 export const EXPLORE_VIEWS = [
   { id: "campaigns", label: "Campaigns", to: "/campaigns" },
@@ -16,10 +17,12 @@ export const EXPLORE_VIEWS = [
 
 export function ExploreTabs({ className = "" }: { className?: string }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { flags } = useAppConfig();
+  const views = EXPLORE_VIEWS.filter((view) => view.id !== "partners" || flags.showPartners);
 
   return (
     <nav aria-label="Explore views" className={`flex flex-wrap gap-1.5 ${className}`}>
-      {EXPLORE_VIEWS.map((view) => {
+      {views.map((view) => {
         const active =
           view.to === "/campaigns" ? pathname === "/campaigns" : pathname.startsWith(view.to);
         return (

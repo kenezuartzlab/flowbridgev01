@@ -7,6 +7,7 @@
  * Every control is navigation into a surface that owns its own authorization.
  */
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { FeatureVisible } from "@/components/layout/FeatureAvailability";
 import { useState } from "react";
 import { ArrowRight, BookOpen, GraduationCap, Layers, Sparkles } from "lucide-react";
 import { AppTopBar } from "@/components/layout/AppTopBar";
@@ -80,12 +81,14 @@ function LearnPage() {
               <Sparkles className="h-3.5 w-3.5" />
               Replay the walkthrough
             </button>
-            <Link
-              to="/assistant"
-              className="rounded-xl border border-hairline px-3 py-2 font-mono text-[10px] font-black uppercase tracking-[0.1em] text-muted transition-colors hover:text-foreground"
-            >
-              Ask Flow AI
-            </Link>
+            <FeatureVisible flag="showAssistant">
+              <Link
+                to="/assistant"
+                className="rounded-xl border border-hairline px-3 py-2 font-mono text-[10px] font-black uppercase tracking-[0.1em] text-muted transition-colors hover:text-foreground"
+              >
+                Ask Flow AI
+              </Link>
+            </FeatureVisible>
           </div>
         </section>
 

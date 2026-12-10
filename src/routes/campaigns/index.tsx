@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { ArrowUpRight, Compass, RefreshCw, Search, Sparkles, Trophy, Wallet2 } from "lucide-react";
 import { BottomNav } from "@/components/nav/BottomNav";
+import { FeatureVisible } from "@/components/layout/FeatureAvailability";
 import { AppTopBar } from "@/components/layout/AppTopBar";
 import { useCampaignProgress } from "@/lib/campaign/useCampaignProgress";
 import { CampaignCard } from "@/components/campaigns/CampaignCard";
@@ -316,12 +317,14 @@ function CampaignsPage() {
           >
             My progress
           </Link>
-          <Link
-            to="/partners"
-            className="inline-flex min-h-[36px] items-center rounded-full border border-hairline px-3.5 text-[12px] font-bold text-muted transition-colors hover:border-primary/40 hover:text-foreground"
-          >
-            Partners
-          </Link>
+          <FeatureVisible flag="showPartners">
+            <Link
+              to="/partners"
+              className="inline-flex min-h-[36px] items-center rounded-full border border-hairline px-3.5 text-[12px] font-bold text-muted transition-colors hover:border-primary/40 hover:text-foreground"
+            >
+              Partners
+            </Link>
+          </FeatureVisible>
         </div>
       </main>
 

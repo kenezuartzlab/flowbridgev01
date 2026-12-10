@@ -8,6 +8,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { BottomNav } from "@/components/nav/BottomNav";
+import { FeatureGate } from "@/components/layout/FeatureAvailability";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { KitIcon } from "@/components/kit/KitIcon";
 import type { KitName } from "@/lib/kit";
@@ -39,8 +40,12 @@ export const Route = createFileRoute("/games")({
     ],
     links: [{ rel: "canonical", href: "https://flowbridge.space/games" }],
   }),
-  component: GamesPage,
+  component: GamesRoute,
 });
+
+function GamesRoute() {
+  return <FeatureGate flag="showGames" feature="Games"><GamesPage /></FeatureGate>;
+}
 
 type Tile = {
   id: string;

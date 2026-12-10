@@ -107,6 +107,7 @@ import { Button } from './components/ui/button';
 import { formatUsd, formatBalance4 } from './lib/format';
 import { toFriendlyError } from './lib/friendlyError';
 import { SiteLoader } from './components/SiteLoader';
+import { FeatureUnavailable } from './components/layout/FeatureAvailability';
 import { fetchActivityHistory, fetchGlobalIncentiveStats, fetchUserIncentives, logActivity } from './lib/app/activityApi';
 
 
@@ -3017,6 +3018,11 @@ export default function App() {
             </div>
           )}
 
+          {((activeTab === 'BRIDGE' && !appConfig.flags.bridgeEnabled) ||
+            (activeTab !== 'BRIDGE' && !appConfig.flags.swapEnabled)) ? (
+            <FeatureUnavailable feature={activeTab === 'BRIDGE' ? 'Bridge' : activeTab === 'CA/BOT' ? 'CA/BOT Swap' : 'Swap'} />
+          ) : (
+          <>
           {/* Connected Network Warning / Auto-Switcher card */}
           {activeTab === 'BRIDGE' && isConnected && !isNetworkCorrect && (
             <div className="p-4 bg-[#F6BA00]/10 border border-[#F6BA00]/25 rounded-2xl flex flex-col gap-2.5 items-center text-center font-sans">
@@ -3243,12 +3249,15 @@ export default function App() {
           )}
 
 
-          {activeTab === 'BRIDGE' && bridgeTracking && <Button variant="outline" className="w-full mt-3" onClick={() => setIsRealtimeTrackerOpen(true)}>Track submitted bridge</Button>}
-
           {/* V6: non-authoritative campaign route hint (presentation only). */}
           {activeTab === 'BRIDGE' && !campaignActionCtx && (
             <BridgeCampaignHint direction={bridgeDirection} isMainnet={isMainnet} />
           )}
+          </>
+          )}
+
+          {/* Disabling new bridges must never hide an already-submitted transfer. */}
+          {activeTab === 'BRIDGE' && bridgeTracking && <Button variant="outline" className="w-full mt-3" onClick={() => setIsRealtimeTrackerOpen(true)}>Track submitted bridge</Button>}
 
           {/* Phase 5A: Adapter session status (finality from requestState only). */}
           {activeTab === 'BRIDGE' && session.pendingAdapterBridge && (

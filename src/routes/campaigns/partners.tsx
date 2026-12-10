@@ -3,6 +3,7 @@ import { AppTopBar } from "@/components/layout/AppTopBar";
 import { BottomNav } from "@/components/nav/BottomNav";
 import { ExploreTabs } from "@/components/campaigns/ExploreTabs";
 import { PartnersDirectory } from "@/components/partners/PartnersDirectory";
+import { FeatureGate } from "@/components/layout/FeatureAvailability";
 
 export const Route = createFileRoute("/campaigns/partners")({
   head: () => ({
@@ -21,8 +22,12 @@ export const Route = createFileRoute("/campaigns/partners")({
     ],
     links: [{ rel: "canonical", href: "https://flowbridge.space/campaigns/partners" }],
   }),
-  component: ExplorePartnersPage,
+  component: ExplorePartnersRoute,
 });
+
+function ExplorePartnersRoute() {
+  return <FeatureGate flag="showPartners" feature="Partners & mini-apps"><ExplorePartnersPage /></FeatureGate>;
+}
 
 function ExplorePartnersPage() {
   return (

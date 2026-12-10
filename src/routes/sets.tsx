@@ -63,6 +63,7 @@ import { AdminUsersPanel } from "@/components/admin/AdminUsersPanel";
 import { IdentityControl } from '@/components/admin/IdentityControl';
 import { PromotionOptionsEditor } from '@/components/admin/PromotionOptionsEditor';
 import { PromotionRevisions } from '@/components/admin/PromotionRevisions';
+import { getDisabledFeatureMessage } from '@/lib/config/featureMessages';
 
 const SECTIONS = [
   "tokens",
@@ -948,6 +949,7 @@ function SettingsPanel({ wallet, tab }: { wallet: string; tab: Exclude<Tab, "tok
       );
     }
 
+    const disabledPreview = getDisabledFeatureMessage("Swap", cfg.flags);
     const flag = (k: keyof AppConfig["flags"], label: string, hint?: string) => (
       <Toggle
         label={label}
@@ -967,7 +969,39 @@ function SettingsPanel({ wallet, tab }: { wallet: string; tab: Exclude<Tab, "tok
         {flag("showActivity", "Show Activity section")}
         {flag("showAssistant", "Show AI Assistant")}
         <div className="space-y-1">
-          <div className={labelCls}>Maintenance notice (empty = hidden)</div>
+          <label htmlFor="disabled-message-style" className={labelCls}>Disabled screen style</label>
+          <select
+            id="disabled-message-style"
+            value={cfg.flags.disabledMessageStyle}
+            onChange={(e) => setCfg({ ...cfg, flags: { ...cfg.flags, disabledMessageStyle: e.target.value as AppConfig["flags"]["disabledMessageStyle"] } })}
+            className={inputCls}
+          >
+            <option value="maintenance">Under maintenance</option>
+            <option value="updating">Being updated</option>
+            <option value="unavailable">Temporarily unavailable</option>
+            <option value="friendly">Warm &amp; friendly</option>
+          </select>
+          <p className="text-[11px] text-muted">Used whenever Swap, Bridge or a switched-off section is visited.</p>
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="disabled-message-custom" className={labelCls}>Custom friendly message (optional)</label>
+          <textarea
+            id="disabled-message-custom"
+            value={cfg.flags.disabledMessageCustom}
+            maxLength={300}
+            placeholder="We’re making a few improvements. Thanks for your patience!"
+            onChange={(e) => setCfg({ ...cfg, flags: { ...cfg.flags, disabledMessageCustom: e.target.value } })}
+            className={`${inputCls} min-h-[72px]`}
+          />
+          <p className="text-[11px] text-muted">Replaces the standard explanation while keeping the selected title style.</p>
+        </div>
+        <div className="rounded-xl border border-primary/20 bg-primary/5 p-3" aria-label="Disabled screen preview">
+          <p className="text-[10px] font-black uppercase tracking-widest text-primary">{disabledPreview.badge}</p>
+          <p className="mt-1 text-[13px] font-black text-foreground">{disabledPreview.title}</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-muted">{disabledPreview.body}</p>
+        </div>
+        <div className="space-y-1">
+          <div className={labelCls}>Site-wide notice (empty = hidden)</div>
           <textarea
             value={cfg.flags.maintenanceNotice}
             maxLength={300}
@@ -1022,6 +1056,8 @@ function Toggle({
   return (
     <button
       type="button"
+      role="switch"
+      aria-checked={value}
       onClick={() => onChange(!value)}
       className="w-full flex items-center justify-between gap-3 rounded-xl bg-background/60 border border-foreground/10 px-3 py-2.5 cursor-pointer text-left"
     >

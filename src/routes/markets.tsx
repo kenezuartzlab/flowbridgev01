@@ -5,6 +5,7 @@ import { TokenIcon } from "@/components/TokenIcon";
 import { BottomNav } from "@/components/nav/BottomNav";
 import { formatUsd } from "@/lib/format";
 import { fetchBotChainMarkets, fetchExternalMarkets, type MarketRow } from "@/lib/markets/marketFeed";
+import { FeatureGate } from "@/components/layout/FeatureAvailability";
 
 export const Route = createFileRoute("/markets")({
   head: () => ({
@@ -24,8 +25,12 @@ export const Route = createFileRoute("/markets")({
     links: [{ rel: "canonical", href: "https://flowbridge.space/markets" }],
   }),
 
-  component: MarketsPage,
+  component: MarketsRoute,
 });
+
+function MarketsRoute() {
+  return <FeatureGate flag="showMarkets" feature="Markets"><MarketsPage /></FeatureGate>;
+}
 
 type ChainFilter = "ALL" | "BOT" | "MAJOR" | "ETH" | "BSC" | "TRON";
 type SortKey = "price" | "change" | "mcap";

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import giftAsset from "@/assets/gift-1.png.asset.json";
-import type { BannerSlide, BannerSurfaceKey } from "@/lib/config/appConfig";
+import { useAppConfig, type BannerSlide, type BannerSurfaceKey } from "@/lib/config/appConfig";
 import { trackBannerClick } from "@/lib/banners/analytics";
 import { PromotionBanner } from './PromotionBanner';
 
@@ -74,6 +74,9 @@ export function TabBanner({
   /** Enables click analytics for admin-published slides. */
   surface?: BannerSurfaceKey;
 }) {
+  const { flags } = useAppConfig();
+  // Admin previews pass a slide and remain visible even while public banners are hidden.
+  if (!slide && !flags.showBanners) return null;
   if (slide?.promotion) return <PromotionBanner slide={slide} surface={surface}/>;
   const base = COPY[variant];
   const title = slide?.title ?? base.title;

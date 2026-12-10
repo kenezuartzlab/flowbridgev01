@@ -40,6 +40,8 @@ const flagsSchema = z.object({
   showActivity: z.boolean().optional(),
   swapEnabled: z.boolean().optional(),
   bridgeEnabled: z.boolean().optional(),
+  disabledMessageStyle: z.enum(["maintenance", "updating", "unavailable", "friendly"]).optional(),
+  disabledMessageCustom: z.string().trim().max(300).optional(),
 });
 
 const socialSchema = z.object({

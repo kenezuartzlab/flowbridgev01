@@ -15,6 +15,7 @@ import { useMemo, useState } from "react";
 import { ArrowUpRight, RefreshCw, Repeat, Users, Waypoints } from "lucide-react";
 import { SignInButton } from "@/components/auth/SignInButton";
 import { BottomNav } from "@/components/nav/BottomNav";
+import { FeatureGate } from "@/components/layout/FeatureAvailability";
 import { AppTopBar } from "@/components/layout/AppTopBar";
 import { useAccountData } from "@/lib/app/useAccountData";
 import { TabBanner } from "@/components/banners/TabBanner";
@@ -47,8 +48,12 @@ export const Route = createFileRoute("/activity")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: ActivityPage,
+  component: ActivityRoute,
 });
+
+function ActivityRoute() {
+  return <FeatureGate flag="showActivity" feature="Activity"><ActivityPage /></FeatureGate>;
+}
 
 type Filter = "ALL" | "EARNINGS" | "SWAPS" | "BRIDGES";
 

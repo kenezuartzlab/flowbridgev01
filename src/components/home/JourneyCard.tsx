@@ -14,6 +14,7 @@ import { StatusChip } from "@/components/ai/StatusChip";
 import { useJourney } from "@/lib/ai/journey/useJourney";
 import { trackJourney } from "@/lib/ai/journey/journeyAnalytics";
 import type { ResolvedJourney } from "@/lib/ai/journey/journeyTypes";
+import { FeatureVisible } from "@/components/layout/FeatureAvailability";
 
 const CHIP: Record<string, "VERIFIED" | "PREVIEW" | "WAITING_FOR_USER" | "VERIFYING" | "COMPLETED"> =
   {
@@ -53,22 +54,26 @@ export function JourneyCard() {
           <p className="fb-eyebrow">Explore FlowBridge</p>
         </div>
         <p className="px-4 pt-3 font-mono text-[10.5px] leading-relaxed text-muted">
-          No guided journey applies to your account right now. Trading, markets and campaigns are
-          open, and Flow AI can answer questions any time.
+          No guided journey applies to your account right now. You can explore the available
+          FlowBridge features and campaigns here.
         </p>
         <div className="flex flex-wrap gap-2 p-3.5 sm:p-4">
-          <Link
-            to="/markets"
-            className="rounded-xl border border-hairline px-3.5 py-2 font-mono text-[10.5px] font-black uppercase tracking-[0.1em] text-muted"
-          >
-            Markets
-          </Link>
-          <Link
-            to="/assistant"
-            className="rounded-xl border border-primary/40 bg-primary/10 px-3.5 py-2 font-mono text-[10.5px] font-black uppercase tracking-[0.1em] text-primary"
-          >
-            Ask Flow AI
-          </Link>
+          <FeatureVisible flag="showMarkets">
+            <Link
+              to="/markets"
+              className="rounded-xl border border-hairline px-3.5 py-2 font-mono text-[10.5px] font-black uppercase tracking-[0.1em] text-muted"
+            >
+              Markets
+            </Link>
+          </FeatureVisible>
+          <FeatureVisible flag="showAssistant">
+            <Link
+              to="/assistant"
+              className="rounded-xl border border-primary/40 bg-primary/10 px-3.5 py-2 font-mono text-[10.5px] font-black uppercase tracking-[0.1em] text-primary"
+            >
+              Ask Flow AI
+            </Link>
+          </FeatureVisible>
         </div>
       </section>
     );

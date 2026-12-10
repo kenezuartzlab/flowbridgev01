@@ -1,6 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { trackProductEvent } from "@/lib/ops/productEvents";
 import { Bot } from "lucide-react";
+import { useAppConfig } from "@/lib/config/appConfig";
 
 /**
  * Global Flow AI entry point. Sits above the bottom nav on mobile and stays
@@ -8,7 +9,8 @@ import { Bot } from "lucide-react";
  */
 export function FlowAiLauncher() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  if (pathname.startsWith("/assistant")) return null;
+  const { flags } = useAppConfig();
+  if (pathname.startsWith("/assistant") || flags.showAssistant === false) return null;
 
   return (
     <Link

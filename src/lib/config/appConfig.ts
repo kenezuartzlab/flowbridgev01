@@ -53,6 +53,8 @@ export interface RewardSettings {
 }
 
 
+export type DisabledMessageStyle = "maintenance" | "updating" | "unavailable" | "friendly";
+
 export interface FlagSettings {
   showBanners: boolean;
   maintenanceNotice: string;
@@ -65,6 +67,9 @@ export interface FlagSettings {
   /** Global kill switches for the trade surfaces. */
   swapEnabled: boolean;
   bridgeEnabled: boolean;
+  /** Shared visitor guidance shown when a public feature is switched off. */
+  disabledMessageStyle: DisabledMessageStyle;
+  disabledMessageCustom: string;
 }
 
 /** Public brand/social links surfaced in the footer, tasks and partner pages. */
@@ -538,6 +543,8 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     showActivity: true,
     swapEnabled: true,
     bridgeEnabled: true,
+    disabledMessageStyle: "maintenance",
+    disabledMessageCustom: "",
   },
   social: {
     x: "https://x.com/flowbridgeweb3",
@@ -904,6 +911,13 @@ export function mergeAppConfig(partial: any): AppConfig {
       showActivity: p.flags?.showActivity !== false,
       swapEnabled: p.flags?.swapEnabled !== false,
       bridgeEnabled: p.flags?.bridgeEnabled !== false,
+      disabledMessageStyle: (() => {
+        const value = str(p.flags?.disabledMessageStyle);
+        return value === "maintenance" || value === "updating" || value === "unavailable" || value === "friendly"
+          ? value
+          : d.flags.disabledMessageStyle;
+      })(),
+      disabledMessageCustom: str(p.flags?.disabledMessageCustom).trim().slice(0, 300),
     },
     social: {
       x: str(p.social?.x, d.social.x),

@@ -15,6 +15,7 @@ import { logout } from "@/lib/auth";
 import { openAuthDialog } from "@/components/auth/authDialogEvents";
 import { checkAdmin } from "@/lib/admin/adminApi";
 import { ModalPortal } from "@/modals/ModalPortal";
+import { useAppConfig } from "@/lib/config/appConfig";
 
 /** Reads the wagmi-persisted connected wallet without requiring a provider. */
 function readPersistedWallet(): string | null {
@@ -32,6 +33,8 @@ function readPersistedWallet(): string | null {
 
 export function ShellNavMenu({ className = "" }: { className?: string }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { flags } = useAppConfig();
+  const destinations = MENU_NAV.filter((dest) => !dest.flag || flags[dest.flag] !== false);
   const [open, setOpen] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
@@ -133,7 +136,7 @@ export function ShellNavMenu({ className = "" }: { className?: string }) {
             <button type="button" onClick={() => setOpen(false)} aria-label="Close navigation" className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-hairline bg-background text-muted hover:text-foreground"><X className="h-4 w-4" /></button>
           </div>
           <ul className="flex-1 overflow-y-auto p-2">
-            {MENU_NAV.map((dest) => {
+            {destinations.map((dest) => {
               const active = isNavActive(dest, pathname);
               const { Icon } = dest;
               return (

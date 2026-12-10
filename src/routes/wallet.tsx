@@ -357,12 +357,14 @@ function WalletPage() {
         <section className="fb-surface overflow-hidden">
           <div className="flex items-center justify-between gap-3 border-b border-hairline px-4 py-3">
             <p className="fb-eyebrow">{L("holdings", "Holdings")} · {network.label}</p>
+            {config.flags.showMarkets && (
             <Link
               to="/markets"
               className="font-mono text-[10px] font-black uppercase tracking-[0.1em] text-primary"
             >
               Markets
             </Link>
+            )}
           </div>
 
           {!isConnected ? (
@@ -418,12 +420,14 @@ function WalletPage() {
         <section className="fb-surface overflow-hidden">
           <div className="flex items-center justify-between gap-3 border-b border-hairline px-4 py-3">
             <p className="fb-eyebrow">{L("history", "Transaction history")}</p>
+            {config.flags.showActivity && (
             <Link
               to="/activity"
               className="font-mono text-[10px] font-black uppercase tracking-[0.1em] text-primary"
             >
               All activity
             </Link>
+            )}
           </div>
 
           {user && (

@@ -11,6 +11,7 @@
  */
 import { BookOpen, Compass, Droplets, History, Home, ArrowLeftRight, CircleUser, Send, Sprout, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import type { FlagSettings } from "@/lib/config/appConfig";
 
 export interface NavDestination {
   id: string;
@@ -19,6 +20,8 @@ export interface NavDestination {
   Icon: LucideIcon;
   /** Extra path prefixes that belong to this destination. */
   aliases?: string[];
+  /** Optional public feature switch controlling this entry point. */
+  flag?: keyof FlagSettings;
   /** Render as the physically centred, slightly raised mobile item. */
   primary?: boolean;
 }
@@ -42,7 +45,7 @@ export const MENU_NAV: NavDestination[] = [
   ...PRIMARY_NAV,
   { id: "liquidity", label: "Liquidity", to: "/liquidity", Icon: Droplets },
   { id: "earn", label: "Earn", to: "/earn", Icon: Sprout },
-  { id: "activity", label: "Activity", to: "/activity", Icon: History },
+  { id: "activity", label: "Activity", to: "/activity", Icon: History, flag: "showActivity" },
   { id: "multisend", label: "MultiSend", to: "/multisend", Icon: Send },
   { id: "docs", label: "Docs", to: "/docs", Icon: BookOpen },
 ];

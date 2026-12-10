@@ -1,3 +1,9 @@
+# Feature flags and friendly disabled states — 2026-12-11
+- [x] Connect every Control Panel feature switch to its public surface and entry points.
+- [x] Add Ops-selectable maintenance, updating, unavailable and friendly messages, plus optional custom text.
+- [x] Verify enabled/disabled screens at 360/390/1280px with mocked public configuration; preserve submitted-bridge tracking; 3,957 tests, typecheck, build and BNB embargo PASS; never write live settings.
+- [ ] HOLD: bound-wallet Ops click-through requires an authorized connected-wallet browser; production publication was not requested.
+
 # BOT Mainnet rewards hardening — 2026-12-05
 - [x] Harden daily allowance, referral qualification and complete financial reads.
 - [x] Audit ingestion, destination, funding, approval and claim boundaries with aggregate-only live evidence.

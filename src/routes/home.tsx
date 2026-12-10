@@ -86,6 +86,11 @@ function HomePage() {
 
   useEffect(() => {
     let cancelled = false;
+    if (!config.flags.showMarkets) {
+      setMarkets([]);
+      setMarketsLoading(false);
+      return () => { cancelled = true; };
+    }
     (async () => {
       try {
         const rows = await fetchBotChainMarkets(true);
@@ -97,7 +102,7 @@ function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [config.flags.showMarkets]);
 
   const flowPoints = Number(incentives?.flowPoints ?? 0);
   /**
@@ -185,7 +190,7 @@ function HomePage() {
         <NextActionCard confirmedTrades={transactions.filter((t: any) => /swap/i.test(String(t?.txType ?? t?.tx_type ?? "")) && /^(success|confirmed|completed)$/i.test(String(t?.status ?? ""))).length} />
 
         {/* V16 — Flow AI proactive insights, evidence-backed and read-only */}
-        <OpportunityFeed />
+        {config.flags.showAssistant && <OpportunityFeed />}
 
         {/*
          * V26 — the guided journey sits UNDER the V25 state-aware summary: it
@@ -290,6 +295,7 @@ function HomePage() {
         <GrowthHubModule />
 
         {/* Markets snapshot */}
+        {config.flags.showMarkets && (
         <section className="fb-surface overflow-hidden">
           <div className="flex items-center justify-between gap-3 border-b border-hairline px-4 py-3">
             <p className="fb-eyebrow">{L("markets", "BOT Chain prices")}</p>
@@ -345,8 +351,10 @@ function HomePage() {
             </ul>
           )}
         </section>
+        )}
 
         {/* Recent activity */}
+        {config.flags.showActivity && (
         <section className="fb-surface overflow-hidden">
           <div className="flex items-center justify-between gap-3 border-b border-hairline px-4 py-3">
             <p className="fb-eyebrow">{L("activity", "Recent activity")}</p>
@@ -394,6 +402,7 @@ function HomePage() {
             </ul>
           )}
         </section>
+        )}
       </main>
 
       <BottomNav />
