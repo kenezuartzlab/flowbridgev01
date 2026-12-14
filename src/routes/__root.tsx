@@ -15,6 +15,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "../components/ui/sonner";
 import { THEME_BOOTSTRAP } from "../lib/theme";
+import { EARLY_CONFIG_BOOTSTRAP } from "../lib/config/earlyConfig";
 import { ReturnToRedirect } from "../components/auth/ReturnToRedirect";
 import { AuthDialog } from "../components/auth/AuthDialog";
 import { FlowAiLauncher } from "../components/assistant/FlowAiLauncher";
@@ -132,6 +133,8 @@ function RootShell({ children }: { children: ReactNode }) {
       <head>
         {/* Applies the persisted light/dark theme before first paint. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
+        {/* Starts the public config request before the app code downloads. */}
+        <script dangerouslySetInnerHTML={{ __html: EARLY_CONFIG_BOOTSTRAP }} />
         <HeadContent />
       </head>
       <body>

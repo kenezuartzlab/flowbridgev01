@@ -67,17 +67,20 @@ export function TabBanner({
   slide,
   className = "",
   surface,
+  priority = false,
 }: {
   variant?: Variant;
   slide?: BannerSlide;
   className?: string;
   /** Enables click analytics for admin-published slides. */
   surface?: BannerSurfaceKey;
+  /** First picture a visitor sees: load it now, ahead of other images. */
+  priority?: boolean;
 }) {
   const { flags } = useAppConfig();
   // Admin previews pass a slide and remain visible even while public banners are hidden.
   if (!slide && !flags.showBanners) return null;
-  if (slide?.promotion) return <PromotionBanner slide={slide} surface={surface}/>;
+  if (slide?.promotion) return <PromotionBanner slide={slide} surface={surface} priority={priority}/>;
   const base = COPY[variant];
   const title = slide?.title ?? base.title;
   const body = slide?.body ?? base.body;
@@ -104,7 +107,8 @@ export function TabBanner({
           src={art || undefined}
           alt=""
           aria-hidden
-          loading="lazy"
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : "auto"}
           draggable={false}
           className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover opacity-70"
         />

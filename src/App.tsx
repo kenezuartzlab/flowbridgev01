@@ -106,7 +106,6 @@ import { loadBridgeTracking, saveBridgeTracking, clearCompletedBridgeTracking, t
 import { Button } from './components/ui/button';
 import { formatUsd, formatBalance4 } from './lib/format';
 import { toFriendlyError } from './lib/friendlyError';
-import { SiteLoader } from './components/SiteLoader';
 import { FeatureUnavailable } from './components/layout/FeatureAvailability';
 import { fetchActivityHistory, fetchGlobalIncentiveStats, fetchUserIncentives, logActivity } from './lib/app/activityApi';
 
@@ -2764,7 +2763,6 @@ export default function App() {
 
   return (
     <div className={`min-h-screen bg-background text-foreground flex flex-col items-center justify-start font-sans overflow-y-auto relative py-0 md:py-6 gap-0 md:gap-4 ${isPresentationMode ? 'presentation-mode' : ''}`}>
-      <SiteLoader />
       
       {/* Background grid + ambient glow of Ecosurge specification */}
       <div className="absolute inset-0 z-0 bg-[linear-gradient(rgba(255,255,255,0.012)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.012)_1px,transparent_1px)] bg-[size:40px_40px] pointer-events-none animate-pulse-slow" />
@@ -2849,8 +2847,8 @@ export default function App() {
               activeTab === 'BRIDGE' ? 'bridge' : activeTab === 'CA/BOT' ? 'cabot' : 'swap';
             const surface = getBannerSurface(appConfig, surfaceKey);
             const promoSlides = appConfig.flags.showBanners
-              ? surface.slides.map((s: BannerSlide) => (
-                  <TabBanner key={s.id} slide={s} surface={surfaceKey} />
+              ? surface.slides.map((s: BannerSlide, i: number) => (
+                  <TabBanner key={s.id} slide={s} surface={surfaceKey} priority={i === 0} />
                 ))
               : [];
             const promoKeys = appConfig.flags.showBanners

@@ -3,6 +3,7 @@
 // Defaults mirror the previous hardcoded values so behaviour never regresses
 // when the backend is unreachable.
 import { useEffect, useSyncExternalStore, type CSSProperties } from "react";
+import { takeEarlyConfig } from "./earlyConfig";
 import { setLogoOverrides } from "@/lib/tokenLogos";
 import { DEFAULT_ANNOUNCEMENT } from './announcement';
 import { promotionSchema, dockedAdSchema, type DockedAdSettings, type PromotionOptions } from '@/lib/banners/promotionPolicy';
@@ -995,8 +996,10 @@ export function setAppConfig(next: AppConfig) {
 export function loadAppConfig(force = false): Promise<AppConfig> {
   if (typeof window === "undefined") return Promise.resolve(current);
   if (loadPromise && !force) return loadPromise;
-  loadPromise = fetch("/api/config")
-    .then((r) => (r.ok ? r.json() : null))
+  const request = () => fetch("/api/config").then((r) => (r.ok ? r.json() : null));
+  // Reuse the request the document head already started, when there is one.
+  const early = force ? null : takeEarlyConfig();
+  loadPromise = (early ? early.then((json) => json ?? request()) : request())
     .then((json) => {
       if (json) setAppConfig(mergeAppConfig(json));
       return current;

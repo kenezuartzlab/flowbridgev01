@@ -3,7 +3,7 @@ import type { BannerSlide,BannerSurfaceKey } from '@/lib/config/appConfig';
 import { safePromotionImage,safePromotionLink,promotionPresentation,disclosureColors,contrastRatio } from '@/lib/banners/promotionPolicy';
 import { trackBannerClick } from '@/lib/banners/analytics';
 
-export function PromotionBanner({slide,surface,home=false}:{slide:BannerSlide;surface?:BannerSurfaceKey;home?:boolean}) {
+export function PromotionBanner({slide,surface,home=false,priority=false}:{slide:BannerSlide;surface?:BannerSurfaceKey;home?:boolean;/** First picture a visitor sees: load it now, ahead of other images. */priority?:boolean}) {
   const p=slide.promotion??{};
   const view=promotionPresentation(slide);
   const image=safePromotionImage(slide.imageUrl??'')?slide.imageUrl:null;
@@ -23,7 +23,7 @@ export function PromotionBanner({slide,surface,home=false}:{slide:BannerSlide;su
     '--promotion-copy-bg':custom?p.backgroundColor:p.backgroundMode==='light'?'var(--fb-promotion-light-scrim)':p.backgroundMode==='dark'?'var(--fb-promotion-dark-scrim)':view.scheme==='dark'?'var(--fb-promotion-light-scrim)':'var(--fb-promotion-dark-scrim)',
     '--promotion-copy-fg':custom?p.textColor:p.backgroundMode==='light'?'var(--fb-promotion-dark-ink)':p.backgroundMode==='dark'?'var(--fb-promotion-light-ink)':view.scheme==='dark'?'var(--fb-promotion-dark-ink)':'var(--fb-promotion-light-ink)',
   } as CSSProperties;
-  const art=(extension=false)=><picture className={extension?'promotion-extension':'promotion-art'} aria-hidden="true"><source media="(max-width: 640px)" srcSet={mobile||image||undefined}/>{(image||mobile)&&<img src={image||mobile||undefined} alt="" loading="lazy" decoding="async" draggable={false} className={extension||view.fit==='cover'?'object-cover':'object-contain'}/>}</picture>;
+  const art=(extension=false)=><picture className={extension?'promotion-extension':'promotion-art'} aria-hidden="true"><source media="(max-width: 640px)" srcSet={mobile||image||undefined}/>{(image||mobile)&&<img src={image||mobile||undefined} alt="" loading={priority?"eager":"lazy"} fetchPriority={priority?"high":"auto"} decoding="async" draggable={false} className={extension||view.fit==='cover'?'object-cover':'object-contain'}/>}</picture>;
   const content=<>
     {view.modern&&view.fit==='contain'&&art(true)}{art()}
     {!view.modern&&<div className="promotion-overlay"/>}
