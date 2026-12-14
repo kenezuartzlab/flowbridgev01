@@ -129,6 +129,22 @@ describe('V14.1 snapshot fingerprint and diff', () => {
     expect(snapshotFingerprint(changed)).not.toBe(rev.fingerprint);
   });
 
+  it('includes prototype-named rule keys in fingerprints without polluting objects', () => {
+    const base = { ...freezeInput(), revision: 1 } as any;
+    const withProtoKey = {
+      ...base,
+      tasks: [task({ rules: [JSON.parse('{"type":"ACTIVITY_KIND","kind":"SWAP_EXECUTED","__proto__":{"integrity":"first"}}')] })],
+    };
+    const changedProtoKey = {
+      ...base,
+      tasks: [task({ rules: [JSON.parse('{"type":"ACTIVITY_KIND","kind":"SWAP_EXECUTED","__proto__":{"integrity":"changed"}}')] })],
+    };
+
+    expect(snapshotFingerprint(withProtoKey)).not.toBe(snapshotFingerprint(base));
+    expect(snapshotFingerprint(changedProtoKey)).not.toBe(snapshotFingerprint(withProtoKey));
+    expect(({} as Record<string, unknown>)['integrity']).toBeUndefined();
+  });
+
   it('reports reviewer-facing changes between revisions', () => {
     const a = { ...freezeInput(), revision: 1 } as any;
     const b = { ...freezeInput({ ptsBudget: 9_000, tasks: [task({ points: 75 })] }), revision: 2 } as any;

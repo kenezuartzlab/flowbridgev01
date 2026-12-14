@@ -37,7 +37,7 @@ export interface ParticipantMeResponse {
 
 export interface LeaderboardEntry {
   rank: number;
-  wallet: string;
+  participant: string;
   campaignPoints: number;
 }
 

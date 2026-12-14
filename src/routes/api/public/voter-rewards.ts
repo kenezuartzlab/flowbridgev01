@@ -14,7 +14,9 @@ export const Route = createFileRoute("/api/public/voter-rewards")({
         const since = z.string().datetime().safeParse(u.searchParams.get("since"));
         const until = z.string().datetime().safeParse(u.searchParams.get("until"));
         const s = await import("@/lib/ecosystem/voterRewards.server");
-        const sync = await s.syncVotes().catch((e) => { console.error("vote sync failed", e?.message ?? e); return { halted: false, lastBlock: 0 }; });
+        // Public reads never advance the private indexer. Synchronization is
+        // performed only by the authenticated admin preview/credit workflow.
+        const indexer = await s.voteIndexerStatus();
         const now = new Date();
         const from = since.success ? since.data : new Date(now.getTime() - 7 * 86_400_000).toISOString();
         const to = until.success ? until.data : now.toISOString();
@@ -29,7 +31,7 @@ export const Route = createFileRoute("/api/public/voter-rewards")({
         }
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { data: cfg } = await supabaseAdmin.from("vote_payout_config").select("enabled,min_claim_flow").eq("id", 1).maybeSingle();
-        return json({ top, mine, halted: sync.halted, claimsOpen: !!cfg?.enabled, minClaimFlow: Number(cfg?.min_claim_flow ?? 0) });
+        return json({ top, mine, halted: indexer.halted, claimsOpen: !!cfg?.enabled, minClaimFlow: Number(cfg?.min_claim_flow ?? 0) });
       } catch { return json({ error: "Voter rewards are temporarily unavailable." }, 503); }
     },
     POST: async ({ request }) => {

@@ -74,6 +74,14 @@ export async function livePrice() {
   return { flowPerBot: flowPerBot(flowPerUsdt, botPerUsdt), flowPerUsdt, botPerUsdt, pools: { FLOW_USDT_POOL, WBOT_USDT_POOL }, at: new Date().toISOString() };
 }
 
+/** Read-only public status. Never initializes, advances, or halts the indexer. */
+export async function voteIndexerStatus(): Promise<{ halted: boolean }> {
+  const db = await admin();
+  const { data, error } = await db.from("vote_indexer_state").select("halted").eq("id", 1).maybeSingle();
+  if (error) throw new Error("Could not read vote indexing status");
+  return { halted: !!data?.halted };
+}
+
 export async function rankedVoters(since: string, until: string, limit = 100) {
   const db = await admin();
   const { data, error } = await db.rpc("top_flowbridge_voters", { p_since: since, p_until: until, p_limit: limit });

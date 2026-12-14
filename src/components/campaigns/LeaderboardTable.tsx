@@ -1,23 +1,21 @@
 /** Growth Hub V3 — public Campaign PTS leaderboard rows. Presentation only. */
 import { Crown } from "lucide-react";
 import type { LeaderboardEntry } from "@/lib/campaign/participantApi";
-import { shortWallet } from "./campaignPresentation";
 
 export function LeaderboardTable({
   rows,
-  wallet,
+  myRank,
 }: {
   rows: LeaderboardEntry[];
-  wallet?: string | null;
+  myRank?: number | null;
 }) {
-  const mine = wallet ? wallet.toLowerCase() : null;
   return (
     <ol className="space-y-1.5">
       {rows.map((row) => {
-        const isMine = mine === row.wallet.toLowerCase();
+        const isMine = myRank === row.rank;
         return (
           <li
-            key={row.wallet}
+            key={row.rank}
             className={`flex items-center gap-3 rounded-2xl border px-3 py-2.5 transition-colors ${
               isMine
                 ? "border-primary/45 bg-primary/10"
@@ -32,7 +30,7 @@ export function LeaderboardTable({
               )}
             </span>
             <span className="min-w-0 flex-1 truncate font-mono text-[11px] font-black">
-              {shortWallet(row.wallet)}
+              {row.participant}
               {isMine && (
                 <span className="ml-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-primary">
                   You

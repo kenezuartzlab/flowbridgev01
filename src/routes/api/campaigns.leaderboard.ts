@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 /**
  * Growth Hub V3 — public Campaign PTS leaderboard.
  * Authority: campaign_points_ledger (server-aggregated). Read-only.
- * Public rows expose wallet address, PTS total and rank only.
+ * Public rows expose only a rank-scoped alias and PTS total, never a wallet.
  */
 export const Route = createFileRoute("/api/campaigns/leaderboard")({
   server: {
@@ -20,7 +20,11 @@ export const Route = createFileRoute("/api/campaigns/leaderboard")({
           return jsonResponse({
             success: true,
             total: rows.length,
-            rows: rows.slice(0, limit),
+            rows: rows.slice(0, limit).map((row) => ({
+              rank: row.rank,
+              participant: `Participant #${row.rank}`,
+              campaignPoints: row.campaignPoints,
+            })),
           });
         } catch (e: any) {
           return jsonResponse({ error: e?.message ?? "Failed to load leaderboard" }, 500);

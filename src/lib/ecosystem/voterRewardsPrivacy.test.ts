@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildVoterRewardReadMessage } from '@/lib/ecosystem/voterRewardAccess';
 
-const mocks = vi.hoisted(() => ({ verify: vi.fn(), summary: vi.fn(), sync: vi.fn(), ranked: vi.fn(), config: vi.fn() }));
+const mocks = vi.hoisted(() => ({ verify: vi.fn(), summary: vi.fn(), sync: vi.fn(), status: vi.fn(), ranked: vi.fn(), config: vi.fn() }));
 vi.mock('@/lib/walletChallenge.server', () => ({ verifyWalletChallenge: mocks.verify }));
-vi.mock('@/lib/ecosystem/voterRewards.server', () => ({ walletSummary: mocks.summary, syncVotes: mocks.sync, rankedVoters: mocks.ranked }));
+vi.mock('@/lib/ecosystem/voterRewards.server', () => ({ walletSummary: mocks.summary, syncVotes: mocks.sync, voteIndexerStatus: mocks.status, rankedVoters: mocks.ranked }));
 vi.mock('@/integrations/supabase/client.server', () => ({ supabaseAdmin: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: mocks.config }) }) }) } }));
 vi.mock('@tanstack/react-router', () => ({ createFileRoute: () => (options: unknown) => options }));
 import { readPrivateVoterRewards } from '@/routes/api/public/voter-rewards-summary';
@@ -18,7 +18,7 @@ const request = (body: unknown, origin = 'https://flowbridge.space') => new Requ
 
 beforeEach(() => {
   vi.resetAllMocks(); mocks.summary.mockResolvedValue({ availableFlow: 10, claims: [] });
-  mocks.sync.mockResolvedValue({ halted: false }); mocks.ranked.mockResolvedValue([{ wallet, votes: 5 }]);
+  mocks.sync.mockResolvedValue({ halted: false }); mocks.status.mockResolvedValue({ halted: false }); mocks.ranked.mockResolvedValue([{ wallet, votes: 5 }]);
   mocks.config.mockResolvedValue({ data: { enabled: true, min_claim_flow: 1 } });
 });
 describe('public voter rewards response', () => {
@@ -30,6 +30,8 @@ describe('public voter rewards response', () => {
     expect(data.mine).toEqual({ rank: 1, votes: 5 });
     expect(JSON.stringify(data)).not.toMatch(/earnedFlow|paidFlow|availableFlow|tx_hash|created_at|pending|claims\"/);
     expect(mocks.summary).not.toHaveBeenCalled();
+    expect(mocks.sync).not.toHaveBeenCalled();
+    expect(mocks.status).toHaveBeenCalledExactlyOnceWith();
   });
 });
 describe('private voter rewards handler', () => {

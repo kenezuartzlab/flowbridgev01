@@ -296,21 +296,21 @@ function ParticipantCenterPage() {
               />
             ) : (
               <>
-                <LeaderboardTable rows={leaderboard} wallet={me?.wallet ?? null} />
+                <LeaderboardTable rows={leaderboard} myRank={me?.rank ?? null} />
                 {me?.wallet && me.rank && me.rank > leaderboard.length && (
                   <LeaderboardTable
                     rows={[
                       {
                         rank: me.rank,
-                        wallet: me.wallet,
+                        participant: `Participant #${me.rank}`,
                         campaignPoints: me.campaignPointsTotal,
                       },
                     ]}
-                    wallet={me.wallet}
+                    myRank={me.rank}
                   />
                 )}
                 <p className="px-1 font-mono text-[9.5px] uppercase tracking-[0.08em] text-muted">
-                  {leaderboard.length} of {leaderboardTotal} ranked wallets · totals from the
+                  {leaderboard.length} of {leaderboardTotal} ranked participants · totals from the
                   Campaign PTS ledger
                 </p>
               </>

@@ -195,9 +195,11 @@ function canonical(value: unknown): unknown {
     return Object.keys(value as Record<string, unknown>)
       .sort()
       .reduce<Record<string, unknown>>((acc, key) => {
+        // Null-prototype objects keep caller keys such as __proto__ as data,
+        // so every submitted rule key participates in the integrity hash.
         acc[key] = canonical((value as Record<string, unknown>)[key]);
         return acc;
-      }, {});
+      }, Object.create(null) as Record<string, unknown>);
   }
   return value;
 }

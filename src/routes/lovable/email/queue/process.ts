@@ -1,6 +1,7 @@
 import { sendLovableEmail } from '@lovable.dev/email-js'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { createFileRoute } from '@tanstack/react-router'
+import { EMAIL_LOG_RECIPIENT_REDACTED } from '@/lib/emailLogPrivacy'
 
 const MAX_RETRIES = 5
 const DEFAULT_BATCH_SIZE = 10
@@ -45,7 +46,7 @@ async function moveToDlq(
   await supabase.from('email_send_log').insert({
     message_id: payload.message_id,
     template_name: (payload.label || queue) as string,
-    recipient_email: payload.to,
+    recipient_email: EMAIL_LOG_RECIPIENT_REDACTED,
     status: 'dlq',
     error_message: reason,
   })
@@ -243,7 +244,7 @@ export const Route = createFileRoute("/lovable/email/queue/process")({
               await supabase.from('email_send_log').insert({
                 message_id: payload.message_id,
                 template_name: payload.label || queue,
-                recipient_email: payload.to,
+                recipient_email: EMAIL_LOG_RECIPIENT_REDACTED,
                 status: 'sent',
               })
 
@@ -270,7 +271,7 @@ export const Route = createFileRoute("/lovable/email/queue/process")({
                 await supabase.from('email_send_log').insert({
                   message_id: payload.message_id,
                   template_name: payload.label || queue,
-                  recipient_email: payload.to,
+                  recipient_email: EMAIL_LOG_RECIPIENT_REDACTED,
                   status: 'failed',
                   error_message: errorMsg.slice(0, 1000),
                 })
@@ -301,7 +302,7 @@ export const Route = createFileRoute("/lovable/email/queue/process")({
               await supabase.from('email_send_log').insert({
                 message_id: payload.message_id,
                 template_name: payload.label || queue,
-                recipient_email: payload.to,
+                recipient_email: EMAIL_LOG_RECIPIENT_REDACTED,
                 status: 'failed',
                 error_message: errorMsg.slice(0, 1000),
               })

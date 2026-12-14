@@ -10,6 +10,7 @@ import { MagicLinkEmail } from '@/lib/email-templates/magic-link'
 import { RecoveryEmail } from '@/lib/email-templates/recovery'
 import { EmailChangeEmail } from '@/lib/email-templates/email-change'
 import { ReauthenticationEmail } from '@/lib/email-templates/reauthentication'
+import { EMAIL_LOG_RECIPIENT_REDACTED } from '@/lib/emailLogPrivacy'
 
 const EMAIL_SUBJECTS: Record<string, string> = {
   signup: 'Confirm your email',
@@ -35,13 +36,6 @@ const SITE_NAME = "flowbridgev01"
 const SENDER_DOMAIN = "notify.flowbridge.space"
 const ROOT_DOMAIN = "flowbridge.space"
 const FROM_DOMAIN = "notify.flowbridge.space"
-
-function redactEmail(email: string | null | undefined): string {
-  if (!email) return '***'
-  const [localPart, domain] = email.split('@')
-  if (!localPart || !domain) return '***'
-  return `${localPart[0]}***@${domain}`
-}
 
 export const Route = createFileRoute("/lovable/email/auth/webhook")({
   server: {
@@ -118,7 +112,6 @@ export const Route = createFileRoute("/lovable/email/auth/webhook")({
         const emailType = payload.data.action_type
         console.log('Received auth event', {
           emailType,
-          email_redacted: redactEmail(payload.data.email),
           run_id,
         })
 
@@ -167,7 +160,7 @@ export const Route = createFileRoute("/lovable/email/auth/webhook")({
         await supabase.from('email_send_log').insert({
           message_id: messageId,
           template_name: emailType,
-          recipient_email: payload.data.email,
+          recipient_email: EMAIL_LOG_RECIPIENT_REDACTED,
           status: 'pending',
         })
 
@@ -193,7 +186,7 @@ export const Route = createFileRoute("/lovable/email/auth/webhook")({
           await supabase.from('email_send_log').insert({
             message_id: messageId,
             template_name: emailType,
-            recipient_email: payload.data.email,
+            recipient_email: EMAIL_LOG_RECIPIENT_REDACTED,
             status: 'failed',
             error_message: 'Failed to enqueue email',
           })
@@ -205,7 +198,6 @@ export const Route = createFileRoute("/lovable/email/auth/webhook")({
 
         console.log('Auth email enqueued', {
           emailType,
-          email_redacted: redactEmail(payload.data.email),
           run_id,
         })
 
