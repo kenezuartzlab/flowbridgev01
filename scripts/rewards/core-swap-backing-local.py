@@ -62,7 +62,7 @@ try:
     run('initdb','-D',data,'-A','trust','--no-locale','-U','lovable');run('pg_ctl','-D',data,'-o',f'-k {sock} -p {port} -h 127.0.0.1','-l',base/'postgres.log','-w','start');started=True
     sql(fixture)
     sql((root/'scripts/rewards/fixtures/live-funding-functions-20261209.sql').read_text())
-    sql((root/'docs/security/review-only/core-swap-vault-v2-backing.sql').read_text())
+    sql((root/os.environ.get('BACKING_SQL','docs/security/review-only/core-swap-vault-v2-backing.release-20261215.sql')).read_text())
     users=[];seed=''
     for w in range(5):
         uid=f"'20000000-0000-0000-0000-00000000000{w}'";wal=f'0x{w+1:040x}';users.append((uid,wal))
@@ -74,6 +74,9 @@ try:
     for name,kw in {'testnet':dict(chain_id=968),'bnb':dict(chain_id=56),'pending':dict(prov='PENDING'),'legacy':dict(dest=False,created='2026-10-20T00:00:00Z'),'overpoints':dict(usd=4)}.items():
         lid,s=award(len(extra),users[0][0],users[0][1],50,tag='e',**kw) if False else award(900+len(extra),users[0][0],users[0][1],50,**kw);extra[name]=lid;seed+=s
     lid,s=award(950,users[0][0],'0x00000000000000000000000000000000000000ff',50);extra['walletmismatch']=lid;seed+=s
+    for n,(uid,wal,conf,ban) in enumerate([("'20000000-0000-0000-0000-000000000091'",'0x'+'91'*20,'NULL','NULL'),("'20000000-0000-0000-0000-000000000092'",'0x'+'92'*20,'now()',"now()+interval '1 day'")]):
+        seed+=f"INSERT INTO auth.users VALUES({uid},{conf},{ban});INSERT INTO profiles(id,email,wallet_address) VALUES({uid},'h{n}@x.io','{wal}');"
+        lid,s=award(980+n,uid,wal,50);extra['unconfirmed account' if n==0 else 'banned account']=lid;seed+=s
     sql(seed)
     arr=lambda xs:'ARRAY['+','.join(xs)+']::uuid[]'
     assert val("SELECT count(*)||':'||sum(points) FROM flow_points_ledger WHERE id=ANY("+arr(ids)+")")=='100:9015'
@@ -87,7 +90,7 @@ try:
     assert val("SELECT count(*) FROM flow_points_ledger WHERE funding_state='FUNDED'")=='0'
     # --- 1. Propose: adversarial inputs.
     P=lambda xs,c=None,actor=OP,email='op@x.io':f"SELECT propose_program_backing('CORE_SWAP',{arr(xs)},{actor},'{email}',{c or chain()},'test')"
-    for name,needle in [('testnet','not verified unfunded Mainnet'),('bnb','not verified unfunded Mainnet'),('pending','not verified unfunded Mainnet'),('legacy','not verified unfunded Mainnet'),('overpoints','not verified unfunded Mainnet'),('walletmismatch','not verified unfunded Mainnet')]:
+    for name,needle in [('testnet','not verified unfunded Mainnet'),('bnb','not verified unfunded Mainnet'),('pending','not verified unfunded Mainnet'),('legacy','not verified unfunded Mainnet'),('overpoints','not verified unfunded Mainnet'),('walletmismatch','not verified unfunded Mainnet'),('unconfirmed account','not verified unfunded Mainnet'),('banned account','not verified unfunded Mainnet')]:
         fails(P(ids[:1]+[extra[name]]),needle); ok(f'propose rejects {name} award')
     fails(P(ids[:1]+ids[:1]),'exact distinct'); ok('propose rejects duplicate ids')
     fails(P(ids,chain(codeHash='0x'+'00'*32)),'code identity mismatch'); ok('propose rejects tampered code hash')

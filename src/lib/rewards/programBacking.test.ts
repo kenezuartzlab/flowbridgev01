@@ -101,11 +101,14 @@ describe('one next funding action per role', () => {
   });
 });
 
-describe('review-only database change', () => {
-  const sql = readFileSync('docs/security/review-only/core-swap-vault-v2-backing.sql', 'utf8');
-  it('is not in the applied migration set and redefines no existing function', () => {
-    expect(readdirSync('drizzle/migrations').some(f => /backing/i.test(f))).toBe(false);
+describe('program backing database change', () => {
+  const applied = 'drizzle/migrations/0077_core_swap_vault_v2_program_backing.sql';
+  const sql = readFileSync(applied, 'utf8');
+  it('is applied once, byte-identical to the release copy, and redefines no existing function', () => {
+    expect(readdirSync('drizzle/migrations').filter(f => /backing/i.test(f))).toEqual([applied.split('/').pop()]);
+    expect(sql).toBe(readFileSync('docs/security/review-only/core-swap-vault-v2-backing.release-20261215.sql', 'utf8'));
     expect(sql).not.toMatch(/CREATE OR REPLACE|DROP |ALTER TABLE public\.(?!reward_program_backings)/);
+    expect(sql).toContain('u.email_confirmed_at IS NOT NULL');
   });
   it('is service-only, Mainnet-only, and never flips the flag outside the confirmed path', () => {
     expect(sql).toMatch(/REVOKE ALL ON FUNCTION[^;]+FROM PUBLIC, anon, authenticated;/);

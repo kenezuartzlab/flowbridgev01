@@ -2732,6 +2732,108 @@ export type Database = {
         }
         Relationships: []
       }
+      reward_program_backings: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          approved_by_email: string | null
+          authorized_points: number
+          backing_hash: string
+          chain_id: number
+          code_hash: string
+          confirmed_at: string | null
+          confirmed_by: string | null
+          confirmed_by_email: string | null
+          confirmed_chain: Json | null
+          contract_address: string
+          created_at: string
+          destination: string
+          id: string
+          ledger_ids: string[]
+          note: string | null
+          prior_funding_verified: boolean
+          prior_reserved_points: number
+          program_ceiling_points: number
+          program_id: string
+          proposed_by: string
+          proposed_by_email: string
+          proposed_chain: NonNullable<Json>
+          row_count: number
+          status: string
+          updated_at: string
+          wallet_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          approved_by_email?: string | null
+          authorized_points: number
+          backing_hash: string
+          chain_id?: number
+          code_hash: string
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          confirmed_by_email?: string | null
+          confirmed_chain?: Json | null
+          contract_address: string
+          created_at?: string
+          destination?: string
+          id?: string
+          ledger_ids: string[]
+          note?: string | null
+          prior_funding_verified: boolean
+          prior_reserved_points: number
+          program_ceiling_points: number
+          program_id: string
+          proposed_by: string
+          proposed_by_email: string
+          proposed_chain: NonNullable<Json>
+          row_count: number
+          status?: string
+          updated_at?: string
+          wallet_count: number
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          approved_by_email?: string | null
+          authorized_points?: number
+          backing_hash?: string
+          chain_id?: number
+          code_hash?: string
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          confirmed_by_email?: string | null
+          confirmed_chain?: Json | null
+          contract_address?: string
+          created_at?: string
+          destination?: string
+          id?: string
+          ledger_ids?: string[]
+          note?: string | null
+          prior_funding_verified?: boolean
+          prior_reserved_points?: number
+          program_ceiling_points?: number
+          program_id?: string
+          proposed_by?: string
+          proposed_by_email?: string
+          proposed_chain?: NonNullable<Json>
+          row_count?: number
+          status?: string
+          updated_at?: string
+          wallet_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reward_program_backings_program_id_fkey"
+            columns: ["program_id"]
+            isOneToOne: false
+            referencedRelation: "reward_budgets"
+            referencedColumns: ["program_id"]
+          },
+        ]
+      }
       reward_publish_attempts: {
         Row: {
           batch_id: string
@@ -4285,6 +4387,16 @@ export type Database = {
             }
             Returns: Json
           }
+      confirm_program_backing: {
+        Args: {
+          p_actor: string
+          p_chain: Json
+          p_email: string
+          p_expected_hash: string
+          p_id: string
+        }
+        Returns: Json
+      }
       confirm_reward_funding_snapshot: {
         Args: {
           p_actor: string
@@ -4319,6 +4431,17 @@ export type Database = {
         }
         Returns: boolean
       }
+      confirm_vault_v2_funding_snapshot: {
+        Args: {
+          p_actor: string
+          p_chain: Json
+          p_email: string
+          p_expected_hash: string
+          p_role: string
+          p_snapshot: string
+        }
+        Returns: Json
+      }
       consume_wallet_auth_request: {
         Args: { p_wallet_digest: string }
         Returns: boolean
@@ -4337,6 +4460,16 @@ export type Database = {
       credit_vote_period: {
         Args: { p_credits: Json; p_period: Json }
         Returns: string
+      }
+      decide_program_backing: {
+        Args: {
+          p_actor: string
+          p_decision: string
+          p_email: string
+          p_expected_hash: string
+          p_id: string
+        }
+        Returns: Json
       }
       decide_reward_evidence_exception: {
         Args: {
@@ -4426,6 +4559,17 @@ export type Database = {
           p_total: number
         }
         Returns: string
+      }
+      propose_program_backing: {
+        Args: {
+          p_actor: string
+          p_chain: Json
+          p_email: string
+          p_ids: string[]
+          p_note: string
+          p_program: string
+        }
+        Returns: Json
       }
       propose_reward_evidence_exception: {
         Args: {
@@ -4631,6 +4775,24 @@ export type Database = {
         }
         Returns: boolean
       }
+      vault_v2_backing_chain_check: {
+        Args: { p_chain: Json; p_required_points: number }
+        Returns: undefined
+      }
+      vault_v2_backing_eligible_ids: {
+        Args: { p_ids: string[]; p_program: string }
+        Returns: string[]
+      }
+      vault_v2_backing_hash: {
+        Args: {
+          p_code_hash: string
+          p_contract: string
+          p_ids: string[]
+          p_points: number
+          p_program: string
+        }
+        Returns: string
+      }
       vault_v2_canonical_sources: {
         Args: { p_allocated: boolean; p_ids: string[] }
         Returns: {
@@ -4644,6 +4806,10 @@ export type Database = {
           user_id: string
           wallet: string
         }[]
+      }
+      vault_v2_pinned_unfunded_points: {
+        Args: { p_exclude?: string }
+        Returns: number
       }
       vault_v2_source_hash: { Args: { p_ids: string[] }; Returns: string }
       vault_v2_source_rows: {
@@ -4679,6 +4845,10 @@ export type Database = {
           source_count: number
           source_points: number
         }[]
+      }
+      vault_v2_uncredited_points: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       vote_proposal_once: {
         Args: { p_id: string; p_user: string }
