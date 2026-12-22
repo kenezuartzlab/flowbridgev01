@@ -3,6 +3,7 @@ import { canonicalVaultSnapshot, selectBoundedVaultSources, type CanonicalVaultS
 import { readVaultV2 } from './vaultV2Read';
 import { VAULT_V2_ABI } from './vaultV2Abi.generated';
 import type { VaultAccountReconciliation } from './vaultV2Reconciliation.server';
+import { createVaultRowScopeAudit, vaultRowGate } from './vaultV2RowEligibility';
 type Admin = Awaited<typeof import('@/integrations/supabase/client.server')>['supabaseAdmin'];
 
 /** One prepare call scans at most maxPages keyset pages; beyond that it returns a continuation, never "no eligible". */
@@ -19,11 +20,14 @@ const full = (rows: CanonicalVaultSource[], max: bigint) => {
  * Deterministic id-ordered keyset scan over canonical sources. Each page reconciles only its new candidate
  * accounts (full ledger history each) and keeps only reconciled-eligible rows, so excluded rows can never starve
  * later eligible ones. Stops once a bounded batch is full, the sources end, or the scan bound is reached.
+ * The gate is row-scoped: an award passes when it is itself in the account's individually verified row set and the
+ * bound wallet matches. An unrelated stored-balance discrepancy on the account is counted for audit, never a veto.
  */
 export async function scanEligibleVaultSources(db: Admin, maxWei: bigint, after: string | null = null, load?: (db: Admin, ids: string[]) => Promise<VaultAccountReconciliation[]>) {
   const reconcile = load ?? (await import('./vaultV2Reconciliation.server')).loadVaultAccountReconciliation;
   const recon = new Map<string, VaultAccountReconciliation>();
   const eligible: VaultSourceRow[] = [];
+  const scope = createVaultRowScopeAudit();
   let cursor = after, scanned = 0;
   for (let page = 0; page < VAULT_SOURCE_SCAN.maxPages; page++) {
     const r = await db.rpc('vault_v2_source_rows_scan', { p_after: cursor as never, p_ids: null as never, p_limit: VAULT_SOURCE_SCAN.pageSize });
@@ -39,13 +43,15 @@ export async function scanEligibleVaultSources(db: Admin, maxWei: bigint, after:
       // Goodwill stays a distinct source; never promote the original ledger to VERIFIED.
       if (['LEGACY_VERIFIED','OWNER_GOODWILL'].includes(x.program_id) && x.policy_version === 'LEGACY_CARRYOVER_V2_20261108') { eligible.push(x); continue; }
       const a = recon.get(x.user_id);
-      if (a && ['MATCH', 'EXPLAINED_DIFFERENCE'].includes(a.classification) && a.eligibleRowIds.includes(x.id) && a.wallet?.toLowerCase() === x.wallet.toLowerCase()) eligible.push(x);
+      const gate = vaultRowGate(a, x);
+      scope.record(gate, a, x.points);
+      if (gate === 'ELIGIBLE') eligible.push(x);
     }
-    if (rows.length < VAULT_SOURCE_SCAN.pageSize) return { eligible, recon, scanned, continuation: null };
+    if (rows.length < VAULT_SOURCE_SCAN.pageSize) return { eligible, recon, scanned, continuation: null, audit: scope.audit };
     cursor = rows[rows.length - 1].id;
-    if (full(eligible, maxWei)) return { eligible, recon, scanned, continuation: null };
+    if (full(eligible, maxWei)) return { eligible, recon, scanned, continuation: null, audit: scope.audit };
   }
-  return { eligible, recon, scanned, continuation: cursor };
+  return { eligible, recon, scanned, continuation: cursor, audit: scope.audit };
 }
 
 /** Internal future-enabled writer. No browser chooses source IDs, amounts or verification facts. */
@@ -68,6 +74,8 @@ export async function reserveVaultV2Awards(db: Admin, after?: string) {
   // Fresh canonical backing immediately before the atomic reservation (scan may take several pages).
   const {live,max}=await readLive();
   const selected=selectBoundedVaultSources(scan.eligible,max) as VaultSourceRow[];
+  // Aggregate counts only: how many awards passed on their own evidence despite unrelated account history.
+  console.info('vault_v2_row_scope',JSON.stringify(scan.audit));
   if(!selected.length) return scan.continuation?({continuation:{after:scan.continuation,scannedRows:scan.scanned}} satisfies VaultContinuation):null;
   const snapshot=canonicalVaultSnapshot(selected,cfg.cutover_at,live.free,live.batchCap,live.dailyRemaining);
   const users=new Set(selected.map(r=>r.user_id));

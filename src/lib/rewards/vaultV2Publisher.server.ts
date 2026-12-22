@@ -4,6 +4,7 @@ import { publisherCalldata, matchesPublisherTransaction, type PublisherBatch, ty
 import { readVaultV2, vaultClient } from './vaultV2Read';
 import { VAULT_V2_ABI } from './vaultV2Abi.generated';
 import { ingestVaultV2Credit, observeVaultCredit } from './vaultV2Ingestion.server';
+import { vaultRowGate } from './vaultV2RowEligibility';
 type DB=Awaited<typeof import('@/integrations/supabase/client.server')>['supabaseAdmin'];
 export async function reviewVaultPublisher(db:DB,actor:AdminContext,batchId:Hex) {
   const [config,result]=await Promise.all([db.from('reward_vault_v2_config').select('*').maybeSingle(),db.from('reward_vault_v2_batches').select('*').eq('batch_id',batchId).maybeSingle()]);
@@ -23,7 +24,7 @@ export async function reviewVaultPublisher(db:DB,actor:AdminContext,batchId:Hex)
   const sums=new Map<string,bigint>();
   for(const a of alloc.data??[]) {
     const legacy=!sources.error&&Array.isArray(sources.data)&&sources.data.some(s=>s.id===a.ledger_id&&s.economic_award_id===a.economic_award_id&&s.points===a.points&&s.wallet===a.wallet&&s.user_id===a.user_id&&s.policy_version==='LEGACY_CARRYOVER_V2_20261108'&&['LEGACY_VERIFIED','OWNER_GOODWILL'].includes(s.program_id));
-    if(a.destination!=='VAULT_V2'||!b.source_ids.includes(a.ledger_id)||(!legacy&&!recon.some(r=>r.userId===a.user_id&&r.wallet?.toLowerCase()===a.wallet&&['MATCH','EXPLAINED_DIFFERENCE'].includes(r.classification)&&r.eligibleRowIds.includes(a.ledger_id))))throw new Error('Award identity, fence or reconciliation changed.');
+    if(a.destination!=='VAULT_V2'||!b.source_ids.includes(a.ledger_id)||(!legacy&&vaultRowGate(recon.find(r=>r.userId===a.user_id),{id:a.ledger_id,wallet:a.wallet})!=='ELIGIBLE'))throw new Error('Award identity, fence or reconciliation changed.');
     sums.set(a.wallet,(sums.get(a.wallet)??0n)+BigInt(a.points)*10n**18n);
   }
   if(sums.size!==b.wallets.length||b.wallets.some((w,i)=>sums.get(w)!==BigInt(b.amounts_wei[i])))throw new Error('Immutable allocation changed.');

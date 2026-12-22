@@ -36,6 +36,9 @@ try:
  sql((P/'drizzle/migrations/0056_legacy_carryover_v2_20261108.sql').read_text())
  sql((P/'drizzle/migrations/0057_legacy_carryover_completion.sql').read_text())
  sql((P/'drizzle/migrations/0058_carryover_acceptance_hardening.sql').read_text())
+ # Row-scoped reservation gate (review-only draft, 2026-12-23). VAULT_ROW_SCOPE=0 tests the currently live function.
+ ROW_SCOPE=os.environ.get('VAULT_ROW_SCOPE','1')!='0'
+ if ROW_SCOPE: r=sql((P/'docs/security/review-only/vault-v2-row-scoped-reservation.sql').read_text(),False); assert r.returncode==0,r.stderr
  print('SQL install PASS')
  w='0x'+'1'*40;pub='0x'+'2'*40;contract='0x'+'3'*40;code='0x'+'4'*64;u='00000000-0000-0000-0000-000000000001';l='00000000-0000-0000-0000-000000000002';r='00000000-0000-0000-0000-000000000003';batch='0x'+'a'*64
  sql(f"INSERT INTO profiles VALUES('{u}','fixture@test','{w}','2026-11-02T00:00:00Z',100,0,0);INSERT INTO auth.users VALUES('{u}',now(),NULL);INSERT INTO app_admins VALUES('fixture@test','super_admin',false);INSERT INTO reward_budgets VALUES('SIGNUP_BONUS',1000,100,'ACTIVE',true);")
@@ -48,7 +51,17 @@ try:
  sql("UPDATE reward_budgets SET funding_verified=false;");assert sql(call(),False).returncode;sql("UPDATE reward_budgets SET funding_verified=true;")
  sql(f"UPDATE profiles SET wallet_address='{pub}';");assert sql(call(),False).returncode;sql(f"UPDATE profiles SET wallet_address='{w}';")
  assert sql(call().replace('1000000000000000000000,now()','0,now()'),False).returncode
- assert sql(call().replace("'classification'", "'classification'" ).replace('MATCH','REVIEWED_NONCLAIMABLE_HISTORICAL'),False).returncode
+ if not ROW_SCOPE: assert sql(call().replace('MATCH','REVIEWED_NONCLAIMABLE_HISTORICAL'),False).returncode
+ else:
+  # The award itself must be individually verified for the bound wallet; account-wide history is audit-only.
+  assert 'reconciliation missing' in sql(call().replace(f'["{l}"]','[]'),False).stderr
+  assert 'reconciliation missing' in sql(call().replace(f'"wallet":"{w}"',f'"wallet":"{pub}"'),False).stderr
+  assert 'reconciliation missing' in sql(call().replace(f'"userId":"{u}"','"userId":"00000000-0000-0000-0000-0000000000ff"'),False).stderr
+  assert 'reconciliation missing' in sql(call().replace('"classification":"MATCH",',''),False).stderr
+  assert sql('SELECT count(*) FROM reward_vault_v2_batches;').stdout.strip()=='0'
+  scoped=sql(call().replace('MATCH','UNEXPLAINED_POSITIVE_DIFFERENCE'),False);assert scoped.returncode==0,scoped.stderr
+  assert sql("SELECT new_value->'rowScope'->>'gate'||':'||(new_value->'rowScope'->>'accounts')||':'||(new_value->'rowScope'->>'accountsWithHistoryDiscrepancy') FROM admin_audit_events WHERE action='NEW_AWARDS_RESERVED';").stdout.strip()=='ROW_SCOPED_V1:1:1'
+  print('Row-scoped gate: unverified row, wrong wallet, wrong account and missing classification rejected; verified row with account-history discrepancy reserved once, audited by count PASS')
  print('Funding, stale identity, backing, reconciliation gates PASS')
  def reserve(i):return sql(call(),False)
  with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex: results=list(ex.map(reserve,range(8)))
