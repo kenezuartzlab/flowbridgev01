@@ -131,6 +131,7 @@ import { Route as ApiPublicActivityVerifyRouteImport } from './routes/api/public
 import { Route as ApiPublicActivityVerifySwapRouteImport } from './routes/api/public/activity.verify-swap'
 import { Route as ApiPublicHooksAutotradeWorkerRouteImport } from './routes/api/public/hooks/autotrade-worker'
 import { Route as ApiPublicHooksRewardsSweepRouteImport } from './routes/api/public/hooks/rewards-sweep'
+import { Route as ApiPublicHooksSyncVotesRouteImport } from './routes/api/public/hooks/sync-votes'
 import { Route as ApiPublicReferralValidateRouteImport } from './routes/api/public/referral.validate'
 import { Route as ApiPublicSiweNonceRouteImport } from './routes/api/public/siwe.nonce'
 import { Route as ApiPublicSiweVerifyRouteImport } from './routes/api/public/siwe.verify'
@@ -770,6 +771,11 @@ const ApiPublicHooksRewardsSweepRoute =
     path: '/api/public/hooks/rewards-sweep',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksSyncVotesRoute = ApiPublicHooksSyncVotesRouteImport.update({
+  id: '/api/public/hooks/sync-votes',
+  path: '/api/public/hooks/sync-votes',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicReferralValidateRoute =
   ApiPublicReferralValidateRouteImport.update({
     id: '/api/public/referral/validate',
@@ -937,6 +943,7 @@ export interface FileRoutesByFullPath {
   '/api/public/activity/verify-swap': typeof ApiPublicActivityVerifySwapRoute
   '/api/public/hooks/autotrade-worker': typeof ApiPublicHooksAutotradeWorkerRoute
   '/api/public/hooks/rewards-sweep': typeof ApiPublicHooksRewardsSweepRoute
+  '/api/public/hooks/sync-votes': typeof ApiPublicHooksSyncVotesRoute
   '/api/public/referral/validate': typeof ApiPublicReferralValidateRoute
   '/api/public/siwe/nonce': typeof ApiPublicSiweNonceRoute
   '/api/public/siwe/verify': typeof ApiPublicSiweVerifyRoute
@@ -1069,6 +1076,7 @@ export interface FileRoutesByTo {
   '/api/public/activity/verify-swap': typeof ApiPublicActivityVerifySwapRoute
   '/api/public/hooks/autotrade-worker': typeof ApiPublicHooksAutotradeWorkerRoute
   '/api/public/hooks/rewards-sweep': typeof ApiPublicHooksRewardsSweepRoute
+  '/api/public/hooks/sync-votes': typeof ApiPublicHooksSyncVotesRoute
   '/api/public/referral/validate': typeof ApiPublicReferralValidateRoute
   '/api/public/siwe/nonce': typeof ApiPublicSiweNonceRoute
   '/api/public/siwe/verify': typeof ApiPublicSiweVerifyRoute
@@ -1202,6 +1210,7 @@ export interface FileRoutesById {
   '/api/public/activity/verify-swap': typeof ApiPublicActivityVerifySwapRoute
   '/api/public/hooks/autotrade-worker': typeof ApiPublicHooksAutotradeWorkerRoute
   '/api/public/hooks/rewards-sweep': typeof ApiPublicHooksRewardsSweepRoute
+  '/api/public/hooks/sync-votes': typeof ApiPublicHooksSyncVotesRoute
   '/api/public/referral/validate': typeof ApiPublicReferralValidateRoute
   '/api/public/siwe/nonce': typeof ApiPublicSiweNonceRoute
   '/api/public/siwe/verify': typeof ApiPublicSiweVerifyRoute
@@ -1336,6 +1345,7 @@ export interface FileRouteTypes {
     | '/api/public/activity/verify-swap'
     | '/api/public/hooks/autotrade-worker'
     | '/api/public/hooks/rewards-sweep'
+    | '/api/public/hooks/sync-votes'
     | '/api/public/referral/validate'
     | '/api/public/siwe/nonce'
     | '/api/public/siwe/verify'
@@ -1468,6 +1478,7 @@ export interface FileRouteTypes {
     | '/api/public/activity/verify-swap'
     | '/api/public/hooks/autotrade-worker'
     | '/api/public/hooks/rewards-sweep'
+    | '/api/public/hooks/sync-votes'
     | '/api/public/referral/validate'
     | '/api/public/siwe/nonce'
     | '/api/public/siwe/verify'
@@ -1600,6 +1611,7 @@ export interface FileRouteTypes {
     | '/api/public/activity/verify-swap'
     | '/api/public/hooks/autotrade-worker'
     | '/api/public/hooks/rewards-sweep'
+    | '/api/public/hooks/sync-votes'
     | '/api/public/referral/validate'
     | '/api/public/siwe/nonce'
     | '/api/public/siwe/verify'
@@ -1724,6 +1736,7 @@ export interface RootRouteChildren {
   ApiPublicActivityVerifySwapRoute: typeof ApiPublicActivityVerifySwapRoute
   ApiPublicHooksAutotradeWorkerRoute: typeof ApiPublicHooksAutotradeWorkerRoute
   ApiPublicHooksRewardsSweepRoute: typeof ApiPublicHooksRewardsSweepRoute
+  ApiPublicHooksSyncVotesRoute: typeof ApiPublicHooksSyncVotesRoute
   ApiPublicReferralValidateRoute: typeof ApiPublicReferralValidateRoute
   ApiPublicSiweNonceRoute: typeof ApiPublicSiweNonceRoute
   ApiPublicSiweVerifyRoute: typeof ApiPublicSiweVerifyRoute
@@ -2588,6 +2601,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksRewardsSweepRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/sync-votes': {
+      id: '/api/public/hooks/sync-votes'
+      path: '/api/public/hooks/sync-votes'
+      fullPath: '/api/public/hooks/sync-votes'
+      preLoaderRoute: typeof ApiPublicHooksSyncVotesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/referral/validate': {
       id: '/api/public/referral/validate'
       path: '/api/public/referral/validate'
@@ -2842,6 +2862,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicActivityVerifySwapRoute: ApiPublicActivityVerifySwapRoute,
   ApiPublicHooksAutotradeWorkerRoute: ApiPublicHooksAutotradeWorkerRoute,
   ApiPublicHooksRewardsSweepRoute: ApiPublicHooksRewardsSweepRoute,
+  ApiPublicHooksSyncVotesRoute: ApiPublicHooksSyncVotesRoute,
   ApiPublicReferralValidateRoute: ApiPublicReferralValidateRoute,
   ApiPublicSiweNonceRoute: ApiPublicSiweNonceRoute,
   ApiPublicSiweVerifyRoute: ApiPublicSiweVerifyRoute,

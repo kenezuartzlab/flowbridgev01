@@ -1,4 +1,4 @@
--- REVIEW ONLY. NOT APPLIED. Requires separate owner authorization before it is run as a versioned migration.
+-- APPLIED 2026-12-23 as drizzle/migrations/0078_vault_v2_row_scoped_reservation.sql (function body identical). Kept for review history.
 -- Vault V2 reservation: row-scoped entitlement gate (2026-12-23).
 --
 -- Only change versus the live function: the per-award reconciliation check no longer requires the account-wide

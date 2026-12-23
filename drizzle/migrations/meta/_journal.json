@@ -547,6 +547,13 @@
       "when": 1797265416738,
       "tag": "0077_core_swap_vault_v2_program_backing",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798019880568,
+      "tag": "0078_vault_v2_row_scoped_reservation",
+      "breakpoints": true
     }
   ]
 }

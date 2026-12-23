@@ -130,3 +130,10 @@ Focused: 7 / 7 (row-scope end-to-end). Local DB: all stages PASS in both modes. 
 
 Still separate and untouched: 19 newer verified awards (671 PTS) are unfunded and need their own backing/funding;
 3,786 testnet-968 pending points stay excluded; epoch-4 recovery; BNB Swap embargo; AutoTrade.
+
+## Addendum — 2026-12-23 09:58 UTC: database change applied
+
+- The row-scoped reservation function was applied as `drizzle/migrations/0078_vault_v2_row_scoped_reservation.sql` after Project monitoring confirmed that, without it, Prepare rejected every batch containing a history-discrepancy account.
+- Read-only verification after apply: live `reserve_vault_v2_new_awards` carries the `ROW_SCOPED_V1` gate; execute is granted to the service role only (anon and authenticated: no). It is the only database function that referenced the account classification.
+- No data, budgets, funding records, batches or reservations were changed. Nothing was prepared, signed, credited or published.
+- Still account-scoped by existing policy and intentionally unchanged: V1 Merkle draft allocation (`rewardFundingPlan.ts`, `settlement*.ts`, `approvalQueue.ts`, `publicClaimPolicy.ts`) and the progress display flag (`rewardProgression.server.ts`).
